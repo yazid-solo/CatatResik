@@ -115,7 +115,7 @@ export default function OnboardingPage() {
           <div className="inline-flex items-center gap-3">
             <BrandMark size={52} />
             <div className="border-l border-[#E5E7E2] pl-3">
-              <p className="text-xs font-semibold text-[#111827]">Setup Akun Toko</p>
+              <p className="text-xs font-semibold text-[#111827]">Siapkan Profil Toko</p>
               {userEmail && <p className="text-xs text-[#525B65]">{userEmail}</p>}
             </div>
           </div>
@@ -137,7 +137,7 @@ export default function OnboardingPage() {
         >
           <div className="inline-flex items-center gap-2 rounded-full bg-[#F0FDFA] px-3 py-1 text-xs font-semibold text-[#0F766E]">
             <Store className="h-3.5 w-3.5" />
-            Setup Cepat 10 Detik
+            Siap dalam 10 Detik
           </div>
 
           <SplitWords
@@ -204,7 +204,7 @@ export default function OnboardingPage() {
 
             <div className="rounded-[12px] border border-[#E5E7E2] bg-[#F7F8F6] p-3.5">
               <p className="text-xs font-semibold text-[#111827]">
-                Preset daftar harga yang langsung disiapkan:
+                Daftar harga awal yang langsung disiapkan:
               </p>
               <RevealSequence immediate delay={0.14} stagger={0.05} yOffset={10}>
                 <ul className="mt-2 grid grid-cols-1 gap-1.5 text-xs text-[#525B65] sm:grid-cols-2">

@@ -93,7 +93,7 @@ def create_price(
     if not (res.data or []):
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Database tidak mengembalikan data layanan yang dibuat.",
+            detail="Gagal menyimpan layanan baru. Silakan coba lagi.",
         )
 
     invalidate_catalog_cache(shop_ctx.shop_id)
@@ -152,10 +152,12 @@ def update_price(
     try:
         validated = ServicePriceBase.model_validate(merged_candidate)
     except ValidationError as exc:
-        first_msg = exc.errors()[0].get("msg", "Data tarif layanan tidak valid.")
+        first_msg = str(exc.errors()[0].get("msg", "Data tarif layanan tidak valid."))
+        if first_msg.lower().startswith("value error,"):
+            first_msg = first_msg.split(",", 1)[1].strip()
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=first_msg,
+            detail=first_msg or "Data tarif layanan tidak valid.",
         ) from exc
 
     try:

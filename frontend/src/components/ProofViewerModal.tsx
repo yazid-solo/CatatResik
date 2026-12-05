@@ -86,7 +86,7 @@ export function ProofViewerModal({
       .then((res) => {
         if (cancelled) return;
         if (!isSafeSignedUrl(res.signed_url)) {
-          setError("Tautan bukti foto tidak valid (harus menggunakan HTTPS).");
+          setError("Bukti foto tidak dapat ditampilkan saat ini. Silakan tekan Muat Ulang Foto.");
           return;
         }
         setSignedUrl(res.signed_url);
@@ -96,7 +96,7 @@ export function ProofViewerModal({
         setError(
           err instanceof ApiError
             ? err.message
-            : "Gagal memuat foto bukti dari penyimpanan aman.",
+            : "Gagal memuat foto bukti. Silakan coba muat ulang.",
         );
       })
       .finally(() => {
@@ -263,8 +263,8 @@ export function ProofViewerModal({
               <Loader2 className="h-6 w-6 animate-spin text-[#0F766E]" />
               <span>
                 {attachingProof
-                  ? "Menyimpan foto baru ke penyimpanan aman..."
-                  : "Memuat arsip foto dari database..."}
+                  ? "Menyimpan foto baru..."
+                  : "Memuat arsip foto..."}
               </span>
             </div>
           ) : error ? (
@@ -299,7 +299,7 @@ export function ProofViewerModal({
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#525B65]">
                 <span className="inline-flex items-center gap-1.5">
                   <ShieldCheck className="h-4 w-4 shrink-0 text-[#0F766E]" />
-                  <span>Tersimpan privat di database · tautan 5 menit</span>
+                  <span>Tersimpan aman di arsip khusus toko Anda</span>
                 </span>
               </div>
 

@@ -104,7 +104,7 @@ def _validate_shop_storage_path(path: str | None, shop_id: str) -> str | None:
     if not _STRICT_PROOF_PATH_RE.match(cleaned) or not cleaned.startswith(f"{shop_id}/"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Path bukti foto tidak valid untuk toko ini.",
+            detail="Bukti foto tidak valid untuk akun toko ini.",
         )
     return cleaned
 
@@ -139,7 +139,7 @@ def _extract_signed_url(raw_response: Any) -> str:
                 return str(url)
     raise HTTPException(
         status_code=status.HTTP_502_BAD_GATEWAY,
-        detail="Gagal membuat Signed URL untuk bukti foto.",
+        detail="Gagal membuka bukti foto. Silakan coba muat ulang.",
     )
 
 
@@ -154,7 +154,7 @@ def _detect_image_mime(file: UploadFile) -> str:
             return guessed_norm
     raise HTTPException(
         status_code=status.HTTP_400_BAD_REQUEST,
-        detail="Bukti foto hanya mendukung format JPEG, PNG, atau WebP.",
+        detail="Bukti foto hanya mendukung format gambar JPG atau PNG.",
     )
 
 
@@ -164,17 +164,17 @@ async def _read_validated_image(file: UploadFile) -> tuple[bytes, str]:
     if not content:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="File gambar kosong.",
+            detail="Foto kosong. Silakan ambil foto ulang.",
         )
     if len(content) > MAX_UPLOAD_BYTES:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail="Ukuran gambar melebihi batas maksimal 4 MB.",
+            detail="Ukuran foto melebihi batas maksimal 4 MB.",
         )
     if not verify_media_magic_bytes(content, mime_type):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Isi file bukan gambar JPEG, PNG, atau WebP yang valid.",
+            detail="Foto tidak dapat dibaca. Pastikan berkas gambar tidak rusak.",
         )
     return content, mime_type
 
@@ -307,7 +307,7 @@ def list_transactions(
         logger.warning("Failed listing transactions shop=%s: %s", shop_ctx.shop_id, type(exc).__name__)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Gagal mengambil daftar transaksi dari database.",
+            detail="Gagal memuat daftar transaksi. Silakan coba muat ulang.",
         ) from exc
 
     rows = response.data or []
@@ -340,7 +340,7 @@ def _upload_standalone_proof_sync(
         )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Gagal mengunggah bukti foto ke Private Storage.",
+            detail="Gagal menyimpan bukti foto. Silakan coba lagi.",
         ) from exc
 
     return StorageUploadResponse(
@@ -482,7 +482,7 @@ def create_transaction(
     if inserted_row is None:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Gagal menyimpan transaksi ke database.",
+            detail="Gagal menyimpan catatan transaksi. Silakan coba lagi.",
         ) from last_error
 
     if payload.audit is not None:
@@ -540,7 +540,7 @@ def pay_transaction(
     if existing.get("payment_status") == "LUNAS":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Transaksi ini sudah berstatus LUNAS (dilindungi dari pelunasan ganda).",
+            detail="Tagihan ini sudah berstatus lunas.",
         )
 
     payment_proof_path = _validate_shop_storage_path(payload.payment_proof_path, shop_ctx.shop_id)
@@ -574,7 +574,7 @@ def pay_transaction(
     if not (updated_res.data or []):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Transaksi sudah dilunasi oleh permintaan lain.",
+            detail="Tagihan ini baru saja dilunasi. Silakan muat ulang daftar.",
         )
 
     return _enrich_transaction(updated_res.data[0], now_dt)
@@ -617,7 +617,7 @@ def update_laundry_status(
     if existing.get("type") != "PEMASUKAN":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Status cucian hanya berlaku untuk transaksi PEMASUKAN.",
+            detail="Status cucian hanya berlaku untuk pesanan laundry.",
         )
 
     now_dt = now_utc()
@@ -687,7 +687,7 @@ def update_transaction_contact(
     if existing.get("type") != "PEMASUKAN":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Nomor WhatsApp pelanggan hanya berlaku untuk transaksi PEMASUKAN.",
+            detail="Nomor WhatsApp pelanggan hanya berlaku untuk pesanan laundry.",
         )
 
     now_dt = now_utc()
@@ -763,7 +763,7 @@ def _upload_transaction_proof_sync(
         if not (update_res.data or []):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="Transaksi tidak ditemukan saat menyimpan path bukti foto.",
+                detail="Catatan transaksi tidak ditemukan saat menyimpan foto.",
             )
         signed = bucket.create_signed_url(object_path, SIGNED_URL_EXPIRES_IN_SECONDS)
     except HTTPException:
@@ -778,7 +778,7 @@ def _upload_transaction_proof_sync(
         )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Gagal mengunggah bukti foto transaksi ke Private Storage.",
+            detail="Gagal menyimpan bukti foto transaksi. Silakan coba lagi.",
         ) from exc
 
     return StorageUploadResponse(
@@ -841,7 +841,7 @@ def get_transaction_proof_signed_url(
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Gagal membaca path bukti foto transaksi.",
+            detail="Gagal memuat bukti foto transaksi. Silakan coba lagi.",
         ) from exc
 
     if not (res.data or []):
@@ -852,9 +852,10 @@ def get_transaction_proof_signed_url(
 
     object_path = res.data[0].get(column)
     if not object_path:
+        proof_label = "foto nota" if kind == "receipt" else "bukti bayar"
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Transaksi ini belum memiliki foto '{kind}'.",
+            detail=f"Transaksi ini belum memiliki {proof_label}.",
         )
 
     validated_path = _validate_shop_storage_path(str(object_path), shop_ctx.shop_id)
@@ -875,7 +876,7 @@ def get_transaction_proof_signed_url(
         )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Gagal membuat Signed URL dari Private Storage.",
+            detail="Gagal membuka arsip foto. Silakan coba lagi.",
         ) from exc
 
     return SignedUrlResponse(

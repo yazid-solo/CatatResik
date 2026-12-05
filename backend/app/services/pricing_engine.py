@@ -302,8 +302,8 @@ def _price_laundry_order(
                 ):
                     price_warning = (
                         f"Tarif katalog '{svc_name}' adalah {format_idr(int(catalog_price))} "
-                        f"(terdeteksi {format_idr(int(raw_item.explicit_unit_price))} di input — "
-                        "tetap memakai tarif katalog; edit manual bila memang diskon)."
+                        f"(pada catatan tertulis {format_idr(int(raw_item.explicit_unit_price))} — "
+                        "tetap memakai tarif katalog; ubah manual bila memang diskon)."
                     )
                     warnings.append(price_warning)
 
@@ -425,7 +425,7 @@ def recalculate_transaction_items(
     for item in items:
         if tx_type == "PEMASUKAN":
             if item.unit_price_idr is None:
-                raise ValueError(f"Item '{item.name}' wajib memiliki unit_price_idr.")
+                raise ValueError(f"Layanan '{item.name}' wajib memiliki tarif satuan.")
             unit_price = int(item.unit_price_idr)
             subtotal = int(round(item.qty * unit_price))
             grand_total += subtotal
@@ -446,7 +446,7 @@ def recalculate_transaction_items(
             elif item.unit_price_idr is not None:
                 line_total = int(round(item.qty * item.unit_price_idr))
             else:
-                raise ValueError(f"Item pengeluaran '{item.name}' wajib memiliki line_total_idr.")
+                raise ValueError(f"Item pengeluaran '{item.name}' wajib memiliki nominal total.")
             grand_total += line_total
             normalized_items.append(
                 {

@@ -49,7 +49,7 @@ class TransactionLineItem(BaseModel):
     def _strip_text(cls, value: str) -> str:
         cleaned = value.strip()
         if not cleaned:
-            raise ValueError("Field teks tidak boleh kosong.")
+            raise ValueError("Nama dan satuan item tidak boleh kosong.")
         return cleaned
 
 
@@ -66,7 +66,7 @@ class AIAuditPayload(BaseModel):
     def _cap_raw_ai_json_size(cls, value: dict[str, Any]) -> dict[str, Any]:
         encoded = json.dumps(value, ensure_ascii=False).encode("utf-8")
         if len(encoded) > MAX_AUDIT_JSON_BYTES:
-            raise ValueError("Payload raw_ai_json melebihi batas ukuran 32 KB.")
+            raise ValueError("Data riwayat catatan melebihi batas ukuran 32 KB.")
         return value
 
 
@@ -107,12 +107,12 @@ class TransactionCreateRequest(BaseModel):
                 self.laundry_status = "DIPROSES"
             if self.payment_status == "LUNAS" and self.payment_method is None:
                 raise ValueError(
-                    "Transaksi PEMASUKAN dengan status LUNAS wajib menyertakan payment_method (TUNAI/QRIS/TRANSFER)."
+                    "Pesanan berstatus Lunas wajib memilih metode pembayaran (Tunai, QRIS, atau Transfer)."
                 )
             for item in self.items:
                 if item.unit_price_idr is None:
                     raise ValueError(
-                        f"Item '{item.name}' pada PEMASUKAN wajib memiliki unit_price_idr."
+                        f"Layanan '{item.name}' wajib memiliki tarif satuan."
                     )
         else:
             # PENGELUARAN: non-cucian pelanggan (laundry_status MUST be NULL),
@@ -124,7 +124,7 @@ class TransactionCreateRequest(BaseModel):
             for item in self.items:
                 if item.line_total_idr is None and item.unit_price_idr is None:
                     raise ValueError(
-                        f"Item pengeluaran '{item.name}' wajib memiliki line_total_idr."
+                        f"Item pengeluaran '{item.name}' wajib memiliki nominal total."
                     )
 
         return self

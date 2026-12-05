@@ -39,7 +39,7 @@ def setup_shop(
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Gagal menyimpan profil toko dan preset daftar harga.",
+            detail="Gagal menyimpan profil toko. Silakan coba lagi.",
         ) from exc
 
 

@@ -306,7 +306,7 @@ export function ConfirmationSheet({
   const nonInjectionWarnings = useMemo(() => {
     if (!pending) return [];
     return pending.extraction.warnings.filter(
-      (w) => !/instruksi\s+mencurigakan|prompt\s+injection/i.test(w),
+      (w) => !/teks\s+yang\s+tidak\s+biasa|instruksi\s+mencurigakan|prompt\s+injection/i.test(w),
     );
   }, [pending]);
 
@@ -476,7 +476,7 @@ export function ConfirmationSheet({
     try {
       let paymentProofPath: string | null = null;
       if (attachedPhoto) {
-        setSavingLabel("Menyimpan bukti bayar ke database...");
+        setSavingLabel("Menyimpan bukti bayar...");
         paymentProofPath = await ensureProofUploaded(attachedPhoto, "payment");
       }
 
@@ -598,8 +598,8 @@ export function ConfirmationSheet({
         const proofKind = resolvedNewProofKind;
         setSavingLabel(
           proofKind === "payment"
-            ? "Menyimpan bukti bayar ke database..."
-            : "Menyimpan foto nota ke database...",
+            ? "Menyimpan bukti bayar..."
+            : "Menyimpan foto nota...",
         );
         const uploadedPath = await ensureProofUploaded(attachedPhoto, proofKind);
         if (proofKind === "payment") {
@@ -779,7 +779,7 @@ export function ConfirmationSheet({
                   <span>Lampirkan {resolvedProofLabel} (opsional)</span>
                 </span>
                 <span className="shrink-0 text-[11px] font-semibold text-[#0F766E]">
-                  Simpan ke DB
+                  Tambah Foto
                 </span>
               </button>
             )
@@ -794,10 +794,10 @@ export function ConfirmationSheet({
               <div className="flex items-start gap-2">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
                 <div>
-                  <p className="font-bold">Peringatan Keamanan: Pola Instruksi Mencurigakan</p>
+                  <p className="font-bold">Perlu Pemeriksaan Manual</p>
                   <p className="mt-0.5 leading-relaxed">
-                    Input memuat teks mirip perintah sistem. Tarif tetap katalog tetap dilindungi,
-                    namun mohon periksa ulang seluruh nama, jumlah, dan nominal sebelum menyimpan.
+                    Catatan ini memuat teks yang tidak biasa. Tarif tetap katalog tetap terjaga,
+                    mohon periksa ulang seluruh nama, jumlah, dan nominal sebelum menyimpan.
                   </p>
                 </div>
               </div>
@@ -1513,7 +1513,7 @@ export function ConfirmationSheet({
                 {saving
                   ? savingLabel || "Menyimpan..."
                   : needsInjectionAck
-                    ? "Centang verifikasi keamanan di atas dulu"
+                    ? "Centang konfirmasi pemeriksaan di atas dulu"
                     : unpricedCount > 0
                       ? `Pilih tarif untuk ${unpricedCount} item terlebih dahulu`
                       : "Simpan Catatan"}

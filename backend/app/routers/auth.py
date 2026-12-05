@@ -66,7 +66,7 @@ def _build_session_response(
     if session is None or user is None or not getattr(session, "access_token", None):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Sesi tidak berhasil dibuat oleh Supabase Auth.",
+            detail="Gagal masuk ke akun Anda. Silakan coba kembali.",
         )
 
     access_token = str(session.access_token)
@@ -126,7 +126,7 @@ def register_with_email(
         if "already registered" in err_text or "user already exists" in err_text:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Email ini sudah terdaftar. Silakan masuk melalui tab Masuk.",
+                detail="Email ini sudah terdaftar. Silakan masuk menggunakan akun tersebut.",
             ) from exc
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -138,7 +138,7 @@ def register_with_email(
     if user is None or not getattr(user, "id", None):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Supabase Auth tidak mengembalikan akun baru. Pastikan email belum terdaftar.",
+            detail="Pendaftaran belum berhasil. Pastikan email belum pernah terdaftar lalu coba lagi.",
         )
 
     user_id = str(user.id)
@@ -151,8 +151,7 @@ def register_with_email(
             email_confirmation_required=True,
             needs_onboarding=True,
             message=(
-                "Akun berhasil dibuat. Cek kotak masuk email Anda untuk konfirmasi sebelum masuk, "
-                "lalu selesaikan setup toko."
+                "Akun berhasil dibuat. Periksa kotak masuk email Anda untuk konfirmasi sebelum masuk."
             ),
         )
 
@@ -171,7 +170,7 @@ def register_with_email(
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Akun berhasil dibuat, namun gagal membuat profil toko. Panggil POST /api/v1/shops/setup.",
+            detail="Akun berhasil dibuat, namun profil toko belum tersimpan. Silakan masuk untuk melengkapi profil toko Anda.",
         ) from exc
 
     return EmailRegisterResponse(
@@ -186,7 +185,7 @@ def register_with_email(
         expires_at=getattr(session, "expires_at", None),
         shop=setup_res.shop,
         preset_prices_seeded=setup_res.preset_prices_seeded,
-        message="Pendaftaran berhasil. Toko dan preset daftar harga generik siap digunakan.",
+        message="Pendaftaran berhasil. Profil toko dan daftar harga awal siap digunakan.",
     )
 
 
@@ -265,13 +264,13 @@ def create_google_oauth_url(
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Gagal membuat URL autentikasi Google OAuth.",
+            detail="Gagal membuka layanan masuk dengan Google. Silakan coba lagi.",
         ) from exc
 
     if not getattr(oauth_res, "url", None) or not code_verifier:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Supabase Auth gagal menghasilkan URL PKCE Google OAuth.",
+            detail="Layanan masuk dengan Google sedang terkendala. Silakan coba beberapa saat lagi.",
         )
 
     return GoogleOAuthUrlResponse(
@@ -323,7 +322,7 @@ def exchange_google_oauth_code(
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Kode callback Google OAuth tidak valid atau sudah kedaluwarsa. Silakan login ulang.",
+            detail="Sesi masuk Google telah berakhir. Silakan ulangi proses masuk dengan Google.",
         ) from exc
 
     return _build_session_response(
@@ -349,7 +348,7 @@ def refresh_auth_session(
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Refresh token tidak valid atau sudah kedaluwarsa. Silakan masuk kembali.",
+            detail="Sesi masuk Anda telah berakhir. Silakan masuk kembali.",
         ) from exc
 
     return _build_session_response(
@@ -381,7 +380,7 @@ def get_authenticated_me(
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Gagal memeriksa profil toko pengguna.",
+            detail="Gagal memuat informasi akun toko. Silakan coba lagi.",
         ) from exc
 
     return AuthMeResponse(

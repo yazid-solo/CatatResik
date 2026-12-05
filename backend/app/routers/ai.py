@@ -56,10 +56,7 @@ def _detect_upload_mime(file: UploadFile) -> str:
 
     raise HTTPException(
         status_code=status.HTTP_400_BAD_REQUEST,
-        detail=(
-            f"Format file '{file.content_type or 'tidak diketahui'}' tidak didukung. "
-            "Gunakan rekaman suara (webm/mp4/m4a/mp3/wav/ogg) atau foto (JPEG/PNG/WebP)."
-        ),
+        detail="Jenis berkas tidak didukung. Gunakan rekaman suara langsung atau foto nota (JPG/PNG).",
     )
 
 
@@ -110,7 +107,7 @@ def _load_active_catalog(shop_ctx: ShopContext) -> list[dict[str, Any]]:
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Gagal memuat katalog harga aktif toko.",
+            detail="Gagal memuat daftar harga toko. Silakan coba lagi.",
         ) from exc
 
     with _catalog_cache_lock:
@@ -137,7 +134,7 @@ def _load_recent_unpaid(shop_ctx: ShopContext) -> list[dict[str, Any]]:
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Gagal memuat daftar tagihan belum bayar untuk pencocokan QRIS.",
+            detail="Gagal memeriksa daftar tagihan belum bayar. Silakan coba lagi.",
         ) from exc
 
 
@@ -228,8 +225,8 @@ def _run_extraction_pipeline(
         extracted.customer_name,
     ):
         injection_warn = (
-            "Terdeteksi pola teks instruksi mencurigakan pada input; "
-            "periksa ulang seluruh rincian dan nominal sebelum menyimpan."
+            "Catatan ini memuat teks yang tidak biasa; "
+            "mohon periksa ulang seluruh rincian dan nominal sebelum menyimpan."
         )
         if injection_warn not in warnings:
             warnings.insert(0, injection_warn)
@@ -272,17 +269,17 @@ async def extract_from_media(
     if not raw_bytes:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="File yang diunggah kosong.",
+            detail="Foto atau rekaman suara kosong. Silakan ulangi.",
         )
     if len(raw_bytes) > MAX_UPLOAD_BYTES:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail="Ukuran file melebihi batas maksimal 4 MB. Kompres foto atau persingkat rekaman suara.",
+            detail="Ukuran foto atau rekaman terlalu besar (maksimal 4 MB). Coba ulangi dengan ukuran lebih kecil.",
         )
     if not verify_media_magic_bytes(raw_bytes, mime_type):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Isi file tidak cocok dengan format audio/gambar yang valid (ditolak demi keamanan).",
+            detail="Foto atau rekaman tidak dapat dibaca. Pastikan berkas tidak rusak lalu coba lagi.",
         )
 
     return await run_in_threadpool(

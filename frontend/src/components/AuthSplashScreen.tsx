@@ -4,6 +4,8 @@ import gsap from "gsap";
 import { ArrowRight } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 
+import { LaundryBubblesBackground } from "@/components/LaundryBubblesBackground";
+
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
@@ -403,6 +405,7 @@ export function AuthSplashScreen({
               "radial-gradient(ellipse 68% 58% at 50% 46%, #000 10%, transparent 78%)",
           }}
         />
+        <LaundryBubblesBackground />
       </div>
 
       {/* Tombol Lewati cepat & elegan di kanan atas */}
@@ -412,10 +415,10 @@ export function AuthSplashScreen({
         data-splash-initial
         style={{ opacity: 0 }}
         onClick={() => launchDockTransition(true)}
-        className="press-feedback absolute top-4 right-4 z-20 inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#E5E7E2] bg-[#FFFFFF] px-3.5 text-xs font-semibold text-[#525B65] shadow-2xs hover:border-[#0F766E]/40 hover:text-[#0F766E] sm:top-6 sm:right-6"
+        className="press-feedback group absolute top-4 right-4 z-20 inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full border border-[#E5E7E2] bg-[#FFFFFF]/95 px-3.5 text-xs font-semibold text-[#525B65] shadow-2xs hover:border-[#0F766E]/40 hover:text-[#0F766E] sm:top-6 sm:right-6"
       >
         <span>Lewati</span>
-        <ArrowRight className="h-3.5 w-3.5" />
+        <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
       </button>
 
       {/* Panggung Utama Splash */}

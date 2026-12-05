@@ -110,7 +110,7 @@ def enforce_ai_rate_limit(user_id: str) -> None:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=(
-                "Terlalu banyak permintaan ekstraksi AI dalam waktu singkat. "
+                "Terlalu banyak pencatatan dalam waktu singkat. "
                 f"Silakan coba lagi dalam {retry_after} detik."
             ),
             headers={"Retry-After": str(retry_after)},
@@ -126,8 +126,8 @@ def enforce_auth_rate_limit(request: Request) -> None:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=(
-                "Terlalu banyak percobaan autentikasi. "
-                f"Silakan coba lagi dalam {retry_after} detik."
+                "Terlalu banyak percobaan masuk. "
+                f"Silakan tunggu {retry_after} detik lalu coba lagi."
             ),
             headers={"Retry-After": str(retry_after)},
         )

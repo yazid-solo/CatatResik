@@ -99,5 +99,7 @@ export function detectPromptInjectionSignal(...texts: Array<string | null | unde
 
 /** Cek apakah Backend mengembalikan peringatan pola instruksi mencurigakan. */
 export function hasInjectionWarning(warnings: string[]): boolean {
-  return warnings.some((w) => /instruksi\s+mencurigakan|prompt\s+injection/i.test(w));
+  return warnings.some((w) =>
+    /teks\s+yang\s+tidak\s+biasa|instruksi\s+mencurigakan|prompt\s+injection/i.test(w),
+  );
 }

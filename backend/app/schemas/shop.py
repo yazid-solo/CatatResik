@@ -209,7 +209,7 @@ class ServicePriceBase(BaseModel):
         seen: set[int] = set()
         for price in value:
             if price < 0 or price > MAX_IDR_AMOUNT:
-                raise ValueError(f"Nominal quick_prices harus antara 0 dan {MAX_IDR_AMOUNT}.")
+                raise ValueError("Nominal pilihan cepat berada di luar batas wajar.")
             if price not in seen:
                 seen.add(price)
                 cleaned.append(price)
@@ -230,25 +230,25 @@ class ServicePriceBase(BaseModel):
     @model_validator(mode="after")
     def _validate_pricing_constraints(self) -> "ServicePriceBase":
         if (self.min_price_idr is None) != (self.max_price_idr is None):
-            raise ValueError("min_price_idr dan max_price_idr harus diisi berpasangan atau keduanya kosong.")
+            raise ValueError("Harga minimum dan maksimum harus diisi keduanya atau dikosongkan keduanya.")
 
         if (
             self.min_price_idr is not None
             and self.max_price_idr is not None
             and self.max_price_idr < self.min_price_idr
         ):
-            raise ValueError("max_price_idr harus lebih besar atau sama dengan min_price_idr.")
+            raise ValueError("Harga maksimum harus lebih besar atau sama dengan harga minimum.")
 
         if self.pricing_type == "fixed":
             if self.is_active and self.price_idr is None:
-                raise ValueError("Layanan aktif bertipe 'fixed' wajib memiliki price_idr.")
+                raise ValueError("Layanan aktif bertipe Harga Tetap wajib memiliki nominal tarif.")
             self.min_price_idr = None
             self.max_price_idr = None
             self.quick_prices = []
         else:
             if self.is_active and (self.min_price_idr is None or self.max_price_idr is None):
                 raise ValueError(
-                    "Layanan aktif bertipe 'range' wajib memiliki min_price_idr dan max_price_idr."
+                    "Layanan aktif bertipe Harga Rentang wajib memiliki harga minimum dan maksimum."
                 )
             self.price_idr = None
 

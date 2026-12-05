@@ -25,6 +25,7 @@ import {
 
 import { AuthSplashScreen } from "@/components/AuthSplashScreen";
 import { BrandMark } from "@/components/BrandMark";
+import { LaundryBubblesBackground } from "@/components/LaundryBubblesBackground";
 import {
   ApiError,
   getAuthMe,
@@ -47,7 +48,7 @@ const LOGIN_LAUNDRY_IMAGE = "/images/auth-laundry-login.jpg";
 const REGISTER_LAUNDRY_IMAGE = "/images/auth-laundry-register.jpg";
 
 const INPUT_GLASS_CLASS =
-  "min-h-[46px] w-full rounded-[12px] border border-[#D4DDD9] bg-white/95 px-3.5 text-sm text-[#111827] placeholder:text-[#525B65]/65 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)] transition-[border-color,box-shadow,background-color] duration-150 focus:border-[#0F766E] focus:bg-white focus:ring-4 focus:ring-[#0F766E]/12 focus:outline-none";
+  "auth-input-glass min-h-[46px] w-full rounded-[12px] border border-[#D4DDD9] bg-white/95 px-3.5 text-sm text-[#111827] placeholder:text-[#525B65]/65 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)] focus:border-[#0F766E] focus:bg-white focus:ring-4 focus:ring-[#0F766E]/12 focus:outline-none";
 
 // Ingat di memori agar splash tampil saat pertama kali membuka/reload /login,
 // namun tidak mengulang saat perpindahan rute internal di dalam SPA.
@@ -89,7 +90,7 @@ function GoogleAuthButton({ label, loading, disabled, onClick }: GoogleAuthButto
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="press-feedback flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-[12px] border border-[#D8E1DD] bg-white px-4 text-sm font-semibold text-[#111827] shadow-[0_2px_10px_-4px_rgba(15,23,42,0.08)] hover:border-[#0F766E]/45 hover:bg-[#FAFDFC] hover:shadow-[0_6px_16px_-8px_rgba(15,118,110,0.18)] disabled:cursor-not-allowed disabled:opacity-60"
+      className="auth-google-btn flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-[12px] border border-[#D8E1DD] bg-white px-4 text-sm font-semibold text-[#111827] shadow-[0_2px_10px_-4px_rgba(15,23,42,0.08)] disabled:cursor-not-allowed disabled:opacity-60"
     >
       {loading ? <Loader2 className="h-5 w-5 animate-spin text-[#0F766E]" /> : <GoogleGlyph />}
       <span>{label}</span>
@@ -118,9 +119,7 @@ function AuthFeedbackBanners({
         <div className="flex items-start gap-2.5 rounded-[12px] border border-[#FDE68A] bg-[#FEF3C7]/90 p-3 text-xs leading-relaxed text-[#B45309]">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
-            Variabel lingkungan Frontend belum lengkap. Salin{" "}
-            <code className="font-semibold">frontend/.env.local.template</code> menjadi{" "}
-            <code className="font-semibold">frontend/.env.local</code> untuk menghubungkan Supabase &amp; API.
+            Layanan CatatResik sedang belum siap digunakan saat ini. Mohon coba kembali beberapa saat lagi.
           </span>
         </div>
       )}
@@ -159,23 +158,20 @@ interface BrandLockupPlaqueProps {
 
 function BrandLockupPlaque({ logoRef, logoSize, showRealLogo }: BrandLockupPlaqueProps) {
   return (
-    <div className="inline-flex items-center gap-3 rounded-[20px] border border-white/95 bg-white/94 px-4 py-2.5 pr-5 shadow-[0_14px_34px_-14px_rgba(4,47,46,0.42),inset_0_1px_0_rgba(255,255,255,1)]">
+    <div className="auth-brand-plaque inline-flex max-w-full items-center gap-2.5 rounded-[20px] border border-white/95 bg-white/94 px-3.5 py-2 shadow-[0_14px_34px_-14px_rgba(4,47,46,0.42),inset_0_1px_0_rgba(255,255,255,1)] sm:gap-3 sm:px-4 sm:py-2.5 sm:pr-5">
       <div
         ref={logoRef}
         className={`shrink-0 ${showRealLogo ? "opacity-100" : "opacity-0"}`}
       >
-        <BrandMark
-          size={logoSize}
-          className="transition-transform duration-300 hover:scale-[1.04]"
-        />
+        <BrandMark size={logoSize} />
       </div>
-      <div className="flex items-center gap-3 text-left">
-        <span aria-hidden="true" className="h-7 w-px bg-[#0F766E]/20" />
-        <div className="space-y-0.5">
-          <p className="text-xs font-semibold tracking-tight text-[#0F766E]">
+      <div className="flex min-w-0 items-center gap-2.5 text-left sm:gap-3">
+        <span aria-hidden="true" className="h-7 w-px shrink-0 bg-[#0F766E]/20" />
+        <div className="min-w-0 space-y-0.5">
+          <p className="truncate text-xs font-semibold tracking-tight text-[#0F766E]">
             Buku Kas UMKM Laundry
           </p>
-          <p className="text-[11px] font-medium text-[#475569]">
+          <p className="truncate text-[11px] font-medium text-[#475569]">
             Suara &amp; Foto Nota Otomatis
           </p>
         </div>
@@ -271,7 +267,7 @@ function LoginFormContent() {
     setInfoMessage(null);
 
     if (!isSupabaseConfigured()) {
-      setErrorMessage("Konfigurasi Supabase belum lengkap pada frontend/.env.local.");
+      setErrorMessage("Layanan masuk dengan Google sedang belum tersedia saat ini. Silakan coba lagi nanti.");
       return;
     }
 
@@ -296,11 +292,11 @@ function LoginFormContent() {
       });
 
       if (error) {
-        setErrorMessage(error.message || "Gagal memulai autentikasi Google.");
+        setErrorMessage("Gagal membuka halaman masuk Google. Silakan coba lagi atau masuk dengan email.");
         setGoogleLoading(false);
       }
     } catch {
-      setErrorMessage("Tidak dapat memulai login Google. Periksa koneksi internet Anda.");
+      setErrorMessage("Tidak dapat terhubung ke layanan Google. Periksa koneksi internet Anda lalu coba lagi.");
       setGoogleLoading(false);
     }
   };
@@ -420,6 +416,8 @@ function LoginFormContent() {
                 "radial-gradient(ellipse 68% 60% at 84% 18%, rgba(15, 118, 110, 0.13) 0%, transparent 65%), radial-gradient(ellipse 64% 58% at 16% 84%, rgba(217, 198, 165, 0.22) 0%, transparent 66%), linear-gradient(135deg, #F8F7F3 0%, #EEF4F1 54%, #E3ECE8 100%)",
             }}
           />
+          {/* Gelembung sabun laundry iridisens melayang naik terus-menerus + parallax kursor halus */}
+          <LaundryBubblesBackground interactiveParallax={splashPhase === "done"} />
         </div>
 
         {/* Panggung tunggal Double-Slider sudah terkomposisi penuh di balik tirai Splash (zero pop/tear saat transisi) */}
@@ -436,7 +434,10 @@ function LoginFormContent() {
                 alt="Tumpukan handuk dan pakaian laundry rapi"
                 decoding="async"
                 className="auth-slider-photo absolute inset-0 h-full w-full object-cover object-center"
-                style={{ opacity: isRegister ? 0 : 1 }}
+                style={{
+                  opacity: isRegister ? 0 : 1,
+                  transform: isRegister ? "scale3d(1.06, 1.06, 1)" : "scale3d(1, 1, 1)",
+                }}
               />
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -444,7 +445,10 @@ function LoginFormContent() {
                 alt="Pakaian linen terlipat dan keranjang handuk laundry"
                 decoding="async"
                 className="auth-slider-photo absolute inset-0 h-full w-full object-cover object-center"
-                style={{ opacity: isRegister ? 1 : 0 }}
+                style={{
+                  opacity: isRegister ? 1 : 0,
+                  transform: isRegister ? "scale3d(1, 1, 1)" : "scale3d(1.06, 1.06, 1)",
+                }}
               />
               <div
                 aria-hidden="true"
@@ -654,7 +658,7 @@ function LoginFormContent() {
                     <button
                       type="submit"
                       disabled={isDisabled}
-                      className="press-feedback mt-2 flex min-h-[50px] w-full items-center justify-center gap-2 rounded-full bg-[#0F766E] px-6 text-sm font-semibold text-white shadow-[0_12px_28px_-12px_rgba(15,118,110,0.65)] hover:bg-[#115E59] disabled:cursor-not-allowed disabled:opacity-60"
+                      className="auth-cta-primary mt-2 flex min-h-[50px] w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0F766E] px-6 text-sm font-semibold text-white shadow-[0_12px_28px_-12px_rgba(15,118,110,0.65)] hover:bg-[#115E59] disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       {submitting && !isRegister && <Loader2 className="h-5 w-5 animate-spin" />}
                       <span>Masuk ke Buku Kas</span>
@@ -663,7 +667,7 @@ function LoginFormContent() {
 
                   <div className="mt-5 flex items-center gap-2 border-t border-[#DDE5E2]/80 pt-3.5 text-xs text-[#525B65]">
                     <ShieldCheck className="h-4 w-4 shrink-0 text-[#0F766E]" />
-                    <span>Data kas dan foto nota terisolasi khusus untuk akun toko Anda.</span>
+                    <span>Data kas dan foto nota tersimpan aman khusus untuk akun toko Anda.</span>
                   </div>
 
                   {/* Tautan pindah cepat di Mobile */}
@@ -837,7 +841,7 @@ function LoginFormContent() {
                     <button
                       type="submit"
                       disabled={isDisabled}
-                      className="press-feedback mt-1.5 flex min-h-[50px] w-full items-center justify-center gap-2 rounded-full bg-[#0F766E] px-6 text-sm font-semibold text-white shadow-[0_12px_28px_-12px_rgba(15,118,110,0.65)] hover:bg-[#115E59] disabled:cursor-not-allowed disabled:opacity-60"
+                      className="auth-cta-primary mt-1.5 flex min-h-[50px] w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0F766E] px-6 text-sm font-semibold text-white shadow-[0_12px_28px_-12px_rgba(15,118,110,0.65)] hover:bg-[#115E59] disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       {submitting && isRegister && <Loader2 className="h-5 w-5 animate-spin" />}
                       <span>Buat Akun &amp; Siapkan Toko</span>
@@ -846,7 +850,7 @@ function LoginFormContent() {
 
                   <div className="mt-4 flex items-center gap-2 border-t border-[#DDE5E2]/80 pt-3 text-xs text-[#525B65]">
                     <ShieldCheck className="h-4 w-4 shrink-0 text-[#0F766E]" />
-                    <span>Setiap toko mendapat ruang data pribadi dengan isolasi penuh.</span>
+                    <span>Setiap toko memiliki ruang catatan pribadi yang aman dan terpisah.</span>
                   </div>
 
                   {/* Tautan pindah cepat di Mobile */}
@@ -871,24 +875,30 @@ function LoginFormContent() {
                   transform: isRegister ? "translate3d(0%, 0, 0)" : "translate3d(100%, 0, 0)",
                 }}
               >
-                {/* Foto Pakaian Laundry — Mode Login (Kanan): pure GPU opacity crossfade */}
+                {/* Foto Pakaian Laundry — Mode Login (Kanan): pure GPU opacity crossfade + halus Ken-Burns */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={LOGIN_LAUNDRY_IMAGE}
                   alt="Handuk terlipat rapi dan kemeja bersih di studio laundry"
                   decoding="async"
                   className="auth-slider-photo absolute inset-0 h-full w-full object-cover object-center"
-                  style={{ opacity: isRegister ? 0 : 1 }}
+                  style={{
+                    opacity: isRegister ? 0 : 1,
+                    transform: isRegister ? "scale3d(1.06, 1.06, 1)" : "scale3d(1, 1, 1)",
+                  }}
                 />
 
-                {/* Foto Pakaian Laundry — Mode Register (Kiri): pure GPU opacity crossfade */}
+                {/* Foto Pakaian Laundry — Mode Register (Kiri): pure GPU opacity crossfade + halus Ken-Burns */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={REGISTER_LAUNDRY_IMAGE}
                   alt="Lipatan pakaian linen bersih dan keranjang anyaman handuk laundry"
                   decoding="async"
                   className="auth-slider-photo absolute inset-0 h-full w-full object-cover object-center"
-                  style={{ opacity: isRegister ? 1 : 0 }}
+                  style={{
+                    opacity: isRegister ? 1 : 0,
+                    transform: isRegister ? "scale3d(1, 1, 1)" : "scale3d(1.06, 1.06, 1)",
+                  }}
                 />
 
                 {/* Lapisan scrim deep-teal sinematik + pantulan cahaya kaca halus */}
@@ -943,7 +953,7 @@ function LoginFormContent() {
                         <button
                           type="button"
                           onClick={() => handleModeSwitch("register")}
-                          className="auth-glass-pill group inline-flex min-h-[48px] min-w-[200px] items-center justify-center gap-2 rounded-full px-7 text-sm font-semibold text-white"
+                          className="auth-glass-pill group inline-flex min-h-[48px] min-w-[200px] cursor-pointer items-center justify-center gap-2 rounded-full px-7 text-sm font-semibold text-white"
                         >
                           <span>Daftar Baru</span>
                           <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
@@ -976,7 +986,7 @@ function LoginFormContent() {
                         <button
                           type="button"
                           onClick={() => handleModeSwitch("login")}
-                          className="auth-glass-pill group inline-flex min-h-[48px] min-w-[200px] items-center justify-center gap-2 rounded-full px-7 text-sm font-semibold text-white"
+                          className="auth-glass-pill group inline-flex min-h-[48px] min-w-[200px] cursor-pointer items-center justify-center gap-2 rounded-full px-7 text-sm font-semibold text-white"
                         >
                           <ArrowLeft className="h-4 w-4 transition-transform duration-200 group-hover:-translate-x-1" />
                           <span>Masuk Sekarang</span>

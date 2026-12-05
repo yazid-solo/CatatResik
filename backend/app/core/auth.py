@@ -77,7 +77,7 @@ def _require_supabase_config(settings: Settings) -> None:
     if not settings.is_supabase_configured:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Konfigurasi Supabase belum lengkap pada server.",
+            detail="Layanan sedang belum siap digunakan saat ini. Silakan coba beberapa saat lagi.",
         )
 
 
@@ -220,7 +220,7 @@ def get_current_user(
     if credentials is None or credentials.scheme.lower() != "bearer" or not credentials.credentials.strip():
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Header Authorization: Bearer <token> wajib disertakan.",
+            detail="Sesi masuk Anda belum aktif. Silakan masuk terlebih dahulu.",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
@@ -250,11 +250,11 @@ def get_current_user(
                 logger.warning("Transient Supabase Auth error during get_user: %s", type(exc).__name__)
                 raise HTTPException(
                     status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                    detail="Koneksi ke layanan autentikasi sedang lambat. Silakan coba lagi sebentar.",
+                    detail="Proses verifikasi akun sedang lambat. Silakan coba lagi sebentar.",
                 ) from exc
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Token sesi tidak valid atau sudah kedaluwarsa. Silakan masuk kembali.",
+                detail="Sesi masuk Anda telah berakhir. Silakan masuk kembali.",
                 headers={"WWW-Authenticate": "Bearer"},
             ) from exc
 
@@ -262,7 +262,7 @@ def get_current_user(
         if user is None or not getattr(user, "id", None):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Pengguna tidak terautentikasi.",
+                detail="Sesi masuk Anda belum aktif. Silakan masuk kembali.",
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
@@ -313,14 +313,14 @@ def get_current_shop(
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Gagal memuat profil toko dari database.",
+            detail="Gagal memuat profil toko. Silakan muat ulang halaman.",
         ) from exc
 
     rows = response.data or []
     if not rows:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Profil toko belum dibuat. Panggil POST /api/v1/shops/setup terlebih dahulu.",
+            detail="Profil toko Anda belum dilengkapi. Silakan lengkapi nama usaha terlebih dahulu.",
         )
 
     shop_row = dict(rows[0])

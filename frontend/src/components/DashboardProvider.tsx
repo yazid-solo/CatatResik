@@ -231,7 +231,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         setShopError(
           err instanceof ApiError
             ? err.message
-            : "Gagal memuat profil toko. Periksa koneksi server lalu muat ulang.",
+            : "Gagal memuat profil toko. Periksa koneksi internet Anda lalu muat ulang.",
         );
         setLoadingShop(false);
       });
@@ -300,7 +300,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       const t3 = window.setTimeout(() => {
         setExtracting({
           mode,
-          stepLabel: "Mengalihkan ke jalur AI cepat...",
+          stepLabel: "Sedang memproses lebih cepat...",
         });
       }, 9500);
 
@@ -335,7 +335,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         if (err instanceof DOMException && err.name === "AbortError") {
           if (extractTimedOutRef.current) {
             setCaptureError(
-              "Proses pembacaan suara melewati batas 20 detik. Silakan coba rekam ulang.",
+              "Pembacaan suara membutuhkan waktu terlalu lama. Silakan rekam ulang lebih singkat dan jelas.",
             );
           }
           return;
@@ -393,7 +393,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
             failedPhotoUrlRef.current = photo.previewUrl;
             setFailedPhoto(photo);
             setCaptureError(
-              "Pembacaan AI melewati batas 20 detik. Anda tetap bisa mencatat manual agar foto struk tetap tersimpan.",
+              "Pembacaan otomatis membutuhkan waktu terlalu lama. Anda tetap bisa mencatat manual agar foto struk tetap tersimpan.",
             );
           } else {
             URL.revokeObjectURL(photo.previewUrl);
@@ -464,7 +464,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
                 max_price_idr: null,
                 quick_prices: [],
                 is_custom: true,
-                price_warning: "Isi rincian & nominal secara manual; foto tetap tersimpan ke database.",
+                price_warning: "Isi rincian & nominal secara manual; foto tetap ikut tersimpan.",
               },
             ],
             expense_items: [],
@@ -475,12 +475,12 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
             payment_status: "BELUM_BAYAR",
             payment_method: null,
             warnings: [
-              "Pembacaan otomatis dilewati — isi rincian manual dan foto bukti tetap tersimpan permanen di database.",
+              "Isi rincian secara manual — foto bukti Anda tetap tersimpan rapi di arsip transaksi.",
             ],
           },
           qris_match: null,
           warnings: [
-            "Pembacaan otomatis dilewati — isi rincian manual dan foto bukti tetap tersimpan permanen di database.",
+            "Isi rincian secara manual — foto bukti Anda tetap tersimpan rapi di arsip transaksi.",
           ],
           model_used: "manual-fallback",
           latency_ms: 0,
@@ -553,7 +553,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         setCaptureError(
           err instanceof ApiError
             ? err.message
-            : "Gagal menyimpan bukti foto ke database. Silakan coba lagi.",
+            : "Gagal menyimpan bukti foto. Silakan coba lagi.",
         );
       } finally {
         URL.revokeObjectURL(photo.previewUrl);
@@ -718,13 +718,13 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         title: "Kamera CatatResik",
         subtitle: "Arahkan kamera ke nota kertas, struk belanja, atau bukti QRIS",
         confirmLabel: "Gunakan Foto",
-        capturedHint: "siap dibaca & disimpan ke database",
+        capturedHint: "siap dibaca & disimpan ke arsip",
       };
     }
     if (cameraTarget.mode === "attach_draft") {
       return {
         title: cameraTarget.title || "Lampirkan Foto Nota / Struk",
-        subtitle: "Foto akan disimpan permanen di database bersama transaksi ini",
+        subtitle: "Foto akan tersimpan rapi bersama catatan transaksi ini",
         confirmLabel: "Lampirkan Foto",
         capturedHint: "siap dilampirkan ke transaksi",
       };

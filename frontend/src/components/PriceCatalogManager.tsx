@@ -285,7 +285,7 @@ export function PriceCatalogManager({ onCatalogChanged }: PriceCatalogManagerPro
 
     const parsedAliases = parseAliases(form.aliases_text);
     if (parsedAliases.length > MAX_ALIASES) {
-      setFormError(`Singkatan / alias maksimal ${MAX_ALIASES} kata.`);
+      setFormError(`Singkatan maksimal ${MAX_ALIASES} kata.`);
       return;
     }
 
@@ -326,7 +326,7 @@ export function PriceCatalogManager({ onCatalogChanged }: PriceCatalogManagerPro
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-xs leading-relaxed text-[#525B65]">
-            Perubahan tarif dan singkatan (aliases) langsung dipakai saat pencatatan suara &amp;
+            Perubahan tarif dan singkatan langsung dipakai saat pencatatan suara &amp;
             foto berikutnya.
           </p>
         </div>
@@ -380,16 +380,15 @@ export function PriceCatalogManager({ onCatalogChanged }: PriceCatalogManagerPro
                 whileHover={
                   finePointer
                     ? {
-                        y: -2.5,
-                        transition: { duration: 0.18, ease: [0.22, 1, 0.36, 1] },
-                      }
+                      y: -2.5,
+                      transition: { duration: 0.18, ease: [0.22, 1, 0.36, 1] },
+                    }
                     : undefined
                 }
                 transition={{ layout: SPRING_LAYOUT }}
                 data-stagger-card
-                className={`ledger-card ledger-card-interactive p-3.5 sm:p-4 ${
-                  isDraft ? "border-dashed bg-[#F7F8F6]/70" : ""
-                }`}
+                className={`ledger-card ledger-card-interactive p-3.5 sm:p-4 ${isDraft ? "border-dashed bg-[#F7F8F6]/70" : ""
+                  }`}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
@@ -488,11 +487,10 @@ export function PriceCatalogManager({ onCatalogChanged }: PriceCatalogManagerPro
                     type="button"
                     disabled={isBusy}
                     onClick={() => void handleToggleActive(item)}
-                    className={`press-feedback inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] border px-3 text-xs font-semibold ${
-                      isDraft
+                    className={`press-feedback inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] border px-3 text-xs font-semibold ${isDraft
                         ? "border-[#0F766E] bg-[#F0FDFA] text-[#0F766E]"
                         : "border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65] hover:text-[#111827]"
-                    }`}
+                      }`}
                   >
                     {isBusy ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -540,247 +538,245 @@ export function PriceCatalogManager({ onCatalogChanged }: PriceCatalogManagerPro
 
       {/* Modal Tambah / Edit Layanan (data-lenis-prevent + AnimatePresence spring) */}
       <AnimatePresence>
-      {modalOpen && (
-        <motion.div
-          key="price-editor-modal"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={OVERLAY_TRANSITION}
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#111827]/55 p-0 sm:items-center sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label={editingItem ? `Edit ${editingItem.name}` : "Tambah Layanan Baru"}
-          onClick={() => {
-            if (!saving) setModalOpen(false);
-          }}
-        >
+        {modalOpen && (
           <motion.div
-            initial={{ opacity: 0, y: 26, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 18, scale: 0.98 }}
-            transition={SPRING_SHEET}
-            data-lenis-prevent
-            className="max-h-[92dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-[20px] border border-[#E5E7E2] bg-[#FFFFFF] p-4 pb-safe shadow-2xl sm:rounded-[16px] sm:p-5"
-            onClick={(e) => e.stopPropagation()}
+            key="price-editor-modal"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={OVERLAY_TRANSITION}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-[#111827]/55 p-0 sm:items-center sm:p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label={editingItem ? `Edit ${editingItem.name}` : "Tambah Layanan Baru"}
+            onClick={() => {
+              if (!saving) setModalOpen(false);
+            }}
           >
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E5E7E2] sm:hidden" />
+            <motion.div
+              initial={{ opacity: 0, y: 26, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 18, scale: 0.98 }}
+              transition={SPRING_SHEET}
+              data-lenis-prevent
+              className="max-h-[92dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-[20px] border border-[#E5E7E2] bg-[#FFFFFF] p-4 pb-safe shadow-2xl sm:rounded-[16px] sm:p-5"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E5E7E2] sm:hidden" />
 
-            <div className="flex items-center justify-between gap-2 border-b border-[#E5E7E2] pb-3">
-              <h3 className="text-base font-bold text-[#111827]">
-                {editingItem ? "Edit Layanan" : "Tambah Layanan Baru"}
-              </h3>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => setModalOpen(false)}
-                aria-label="Tutup form layanan"
-                className="flex h-10 w-10 items-center justify-center rounded-[10px] border border-[#E5E7E2] text-[#525B65]"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            {formError && (
-              <div
-                role="alert"
-                className="mt-3 flex items-start gap-2 rounded-[12px] border border-[#FEE2E2] bg-[#FEE2E2]/70 p-3 text-xs text-[#B91C1C]"
-              >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{formError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-[#111827]">
-                  Nama Layanan <span className="text-[#BE123C]">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={100}
-                  value={form.name}
-                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                  placeholder="Masukkan nama layanan"
-                  className="min-h-[46px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 text-sm text-[#111827]"
-                />
+              <div className="flex items-center justify-between gap-2 border-b border-[#E5E7E2] pb-3">
+                <h3 className="text-base font-bold text-[#111827]">
+                  {editingItem ? "Edit Layanan" : "Tambah Layanan Baru"}
+                </h3>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => setModalOpen(false)}
+                  aria-label="Tutup form layanan"
+                  className="flex h-10 w-10 items-center justify-center rounded-[10px] border border-[#E5E7E2] text-[#525B65]"
+                >
+                  <X className="h-5 w-5" />
+                </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#111827]">
-                    Kategori
-                  </label>
-                  <select
-                    value={form.category}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, category: e.target.value as ServiceCategory }))
-                    }
-                    className="min-h-[46px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 text-sm text-[#111827]"
-                  >
-                    {CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {CATEGORY_LABEL[cat]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#111827]">Satuan</label>
-                  <select
-                    value={form.unit}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, unit: e.target.value as ServiceUnit }))
-                    }
-                    className="min-h-[46px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 text-sm text-[#111827]"
-                  >
-                    {UNITS.map((u) => (
-                      <option key={u} value={u}>
-                        {UNIT_LABEL[u]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Jenis Harga: Tetap vs Rentang */}
-              <div>
-                <p className="mb-1 block text-xs font-semibold text-[#111827]">Tipe Harga</p>
-                <div className="grid grid-cols-2 gap-1.5 rounded-[12px] border border-[#E5E7E2] bg-[#F7F8F6] p-1">
-                  <button
-                    type="button"
-                    onClick={() => setForm((f) => ({ ...f, pricing_type: "fixed" }))}
-                    className={`min-h-[42px] rounded-[9px] text-xs font-semibold ${
-                      form.pricing_type === "fixed"
-                        ? "bg-[#FFFFFF] text-[#0F766E] shadow-xs"
-                        : "text-[#525B65]"
-                    }`}
-                  >
-                    Harga Tetap
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setForm((f) => ({ ...f, pricing_type: "range" }))}
-                    className={`min-h-[42px] rounded-[9px] text-xs font-semibold ${
-                      form.pricing_type === "range"
-                        ? "bg-[#FFFFFF] text-[#0F766E] shadow-xs"
-                        : "text-[#525B65]"
-                    }`}
-                  >
-                    Harga Rentang
-                  </button>
-                </div>
-              </div>
-
-              {form.pricing_type === "fixed" ? (
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#111827]">
-                    Tarif per {UNIT_LABEL[form.unit]} (Rp)
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={form.price_text}
-                    onChange={(e) => setForm((f) => ({ ...f, price_text: e.target.value }))}
-                    placeholder="Nominal tarif (Rp)"
-                    className="num-tabular min-h-[46px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 text-sm text-[#111827]"
-                  />
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-[#111827]">
-                        Harga Min (Rp)
-                      </label>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={form.min_price_text}
-                        onChange={(e) =>
-                          setForm((f) => ({ ...f, min_price_text: e.target.value }))
-                        }
-                        placeholder="Tarif minimum (Rp)"
-                        className="num-tabular min-h-[46px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 text-sm text-[#111827]"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-[#111827]">
-                        Harga Maks (Rp)
-                      </label>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={form.max_price_text}
-                        onChange={(e) =>
-                          setForm((f) => ({ ...f, max_price_text: e.target.value }))
-                        }
-                        placeholder="Tarif maksimum (Rp)"
-                        className="num-tabular min-h-[46px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 text-sm text-[#111827]"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-[#111827]">
-                      Pilihan Cepat 1-Tap{" "}
-                      <span className="font-normal text-[#525B65]">(pisahkan koma)</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={form.quick_prices_text}
-                      onChange={(e) =>
-                        setForm((f) => ({ ...f, quick_prices_text: e.target.value }))
-                      }
-                      placeholder="Pisahkan angka nominal dengan koma"
-                      className="num-tabular min-h-[46px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 text-sm text-[#111827]"
-                    />
-                  </div>
+              {formError && (
+                <div
+                  role="alert"
+                  className="mt-3 flex items-start gap-2 rounded-[12px] border border-[#FEE2E2] bg-[#FEE2E2]/70 p-3 text-xs text-[#B91C1C]"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{formError}</span>
                 </div>
               )}
 
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-[#111827]">
-                  Singkatan / Alias Suara{" "}
-                  <span className="font-normal text-[#525B65]">(pisahkan koma)</span>
-                </label>
-                <input
-                  type="text"
-                  value={form.aliases_text}
-                  onChange={(e) => setForm((f) => ({ ...f, aliases_text: e.target.value }))}
-                  placeholder="Pisahkan singkatan atau kata kunci dengan koma"
-                  className="min-h-[46px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 text-sm text-[#111827]"
-                />
-              </div>
-
-              <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 rounded-[12px] border border-[#E5E7E2] bg-[#F7F8F6] px-3.5 py-2">
+              <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
                 <div>
-                  <p className="text-xs font-bold text-[#111827]">Aktifkan Layanan</p>
-                  <p className="text-[11px] text-[#525B65]">
-                    Layanan aktif langsung dikenali saat mencatat suara &amp; nota
-                  </p>
+                  <label className="mb-1 block text-xs font-semibold text-[#111827]">
+                    Nama Layanan <span className="text-[#BE123C]">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={100}
+                    value={form.name}
+                    onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                    placeholder="Masukkan nama layanan"
+                    className="min-h-[46px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 text-sm text-[#111827]"
+                  />
                 </div>
-                <input
-                  type="checkbox"
-                  checked={form.is_active}
-                  onChange={(e) => setForm((f) => ({ ...f, is_active: e.target.checked }))}
-                  className="h-5 w-5 accent-[#0F766E]"
-                />
-              </label>
 
-              <button
-                type="submit"
-                disabled={saving}
-                className="press-feedback flex min-h-[54px] w-full items-center justify-center gap-2 rounded-[12px] bg-[#0F766E] px-4 text-sm font-bold text-[#FFFFFF] hover:bg-[#115E59] disabled:opacity-60"
-              >
-                {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-                <span>{editingItem ? "Simpan Perubahan" : "Simpan Layanan"}</span>
-              </button>
-            </form>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-[#111827]">
+                      Kategori
+                    </label>
+                    <select
+                      value={form.category}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, category: e.target.value as ServiceCategory }))
+                      }
+                      className="min-h-[46px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 text-sm text-[#111827]"
+                    >
+                      {CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {CATEGORY_LABEL[cat]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-[#111827]">Satuan</label>
+                    <select
+                      value={form.unit}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, unit: e.target.value as ServiceUnit }))
+                      }
+                      className="min-h-[46px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 text-sm text-[#111827]"
+                    >
+                      {UNITS.map((u) => (
+                        <option key={u} value={u}>
+                          {UNIT_LABEL[u]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Jenis Harga: Tetap vs Rentang */}
+                <div>
+                  <p className="mb-1 block text-xs font-semibold text-[#111827]">Tipe Harga</p>
+                  <div className="grid grid-cols-2 gap-1.5 rounded-[12px] border border-[#E5E7E2] bg-[#F7F8F6] p-1">
+                    <button
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, pricing_type: "fixed" }))}
+                      className={`min-h-[42px] rounded-[9px] text-xs font-semibold ${form.pricing_type === "fixed"
+                          ? "bg-[#FFFFFF] text-[#0F766E] shadow-xs"
+                          : "text-[#525B65]"
+                        }`}
+                    >
+                      Harga Tetap
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, pricing_type: "range" }))}
+                      className={`min-h-[42px] rounded-[9px] text-xs font-semibold ${form.pricing_type === "range"
+                          ? "bg-[#FFFFFF] text-[#0F766E] shadow-xs"
+                          : "text-[#525B65]"
+                        }`}
+                    >
+                      Harga Rentang
+                    </button>
+                  </div>
+                </div>
+
+                {form.pricing_type === "fixed" ? (
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-[#111827]">
+                      Tarif per {UNIT_LABEL[form.unit]} (Rp)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={form.price_text}
+                      onChange={(e) => setForm((f) => ({ ...f, price_text: e.target.value }))}
+                      placeholder="Nominal tarif (Rp)"
+                      className="num-tabular min-h-[46px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 text-sm text-[#111827]"
+                    />
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-[#111827]">
+                          Harga Min (Rp)
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={form.min_price_text}
+                          onChange={(e) =>
+                            setForm((f) => ({ ...f, min_price_text: e.target.value }))
+                          }
+                          placeholder="Tarif minimum (Rp)"
+                          className="num-tabular min-h-[46px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 text-sm text-[#111827]"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-[#111827]">
+                          Harga Maks (Rp)
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={form.max_price_text}
+                          onChange={(e) =>
+                            setForm((f) => ({ ...f, max_price_text: e.target.value }))
+                          }
+                          placeholder="Tarif maksimum (Rp)"
+                          className="num-tabular min-h-[46px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 text-sm text-[#111827]"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-[#111827]">
+                        Pilihan Cepat 1-Tap{" "}
+                        <span className="font-normal text-[#525B65]">(pisahkan koma)</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={form.quick_prices_text}
+                        onChange={(e) =>
+                          setForm((f) => ({ ...f, quick_prices_text: e.target.value }))
+                        }
+                        placeholder="Pisahkan angka nominal dengan koma"
+                        className="num-tabular min-h-[46px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 text-sm text-[#111827]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#111827]">
+                    Singkatan / Sebutan Harian{" "}
+                    <span className="font-normal text-[#525B65]">(pisahkan koma)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={form.aliases_text}
+                    onChange={(e) => setForm((f) => ({ ...f, aliases_text: e.target.value }))}
+                    placeholder="Pisahkan singkatan atau kata kunci dengan koma"
+                    className="min-h-[46px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 text-sm text-[#111827]"
+                  />
+                </div>
+
+                <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 rounded-[12px] border border-[#E5E7E2] bg-[#F7F8F6] px-3.5 py-2">
+                  <div>
+                    <p className="text-xs font-bold text-[#111827]">Aktifkan Layanan</p>
+                    <p className="text-[11px] text-[#525B65]">
+                      Layanan aktif langsung dikenali saat mencatat suara &amp; nota
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={form.is_active}
+                    onChange={(e) => setForm((f) => ({ ...f, is_active: e.target.checked }))}
+                    className="h-5 w-5 accent-[#0F766E]"
+                  />
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="press-feedback flex min-h-[54px] w-full items-center justify-center gap-2 rounded-[12px] bg-[#0F766E] px-4 text-sm font-bold text-[#FFFFFF] hover:bg-[#115E59] disabled:opacity-60"
+                >
+                  {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                  <span>{editingItem ? "Simpan Perubahan" : "Simpan Layanan"}</span>
+                </button>
+              </form>
+            </motion.div>
           </motion.div>
-        </motion.div>
-      )}
+        )}
       </AnimatePresence>
     </div>
   );

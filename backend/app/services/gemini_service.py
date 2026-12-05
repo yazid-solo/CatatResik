@@ -353,7 +353,7 @@ def extract_multimodal_with_gemini(
     if not attempt_plan:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="GEMINI_API_KEY belum dikonfigurasi pada server.",
+            detail="Fitur baca suara dan foto sedang belum tersedia saat ini. Silakan coba lagi nanti.",
         )
 
     normalized_mime = normalize_mime_type(mime_type)
@@ -363,7 +363,7 @@ def extract_multimodal_with_gemini(
     if not is_audio and not is_image:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Tipe file '{mime_type}' tidak didukung. Gunakan audio atau gambar (JPEG/PNG/WebP).",
+            detail="Jenis berkas tidak didukung. Gunakan rekaman suara atau foto nota (JPG/PNG).",
         )
 
     encoded_media = base64.b64encode(file_bytes).decode("ascii")
@@ -495,16 +495,16 @@ def extract_multimodal_with_gemini(
     if isinstance(last_error, (httpx.TimeoutException, TimeoutError)):
         raise HTTPException(
             status_code=status.HTTP_504_GATEWAY_TIMEOUT,
-            detail="Layanan AI membutuhkan waktu terlalu lama. Silakan rekam atau foto ulang.",
+            detail="Proses pembacaan membutuhkan waktu terlalu lama. Silakan rekam atau foto ulang.",
         ) from last_error
     if last_error is not None and _is_retryable_gemini_error(last_error):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Layanan AI sedang sibuk (429/503). Silakan coba rekam atau foto ulang beberapa detik lagi.",
+            detail="Layanan pembacaan sedang sibuk. Mohon tunggu beberapa detik lalu coba lagi.",
         ) from last_error
 
     raise HTTPException(
         status_code=status.HTTP_502_BAD_GATEWAY,
-        detail="Gagal memproses audio/foto dengan layanan AI. Pastikan suara atau foto terlihat jelas.",
+        detail="Tidak dapat membaca rekaman atau foto. Pastikan suara terdengar jelas atau tulisan nota terbaca terang.",
     ) from last_error
 

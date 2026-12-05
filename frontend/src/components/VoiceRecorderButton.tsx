@@ -103,14 +103,14 @@ export function VoiceRecorderButton({
       !navigator.mediaDevices.getUserMedia
     ) {
       onError(
-        "Browser ini belum mendukung rekaman mikrofon langsung. Pastikan halaman dibuka melalui HTTPS.",
+        "Rekaman suara langsung belum dapat dibuka di perangkat ini. Pastikan koneksi aman dan izin mikrofon aktif.",
       );
       return;
     }
 
     const codec = detectSupportedAudioCodec();
     if (!codec) {
-      onError("Perangkat ini belum mendukung perekaman suara MediaRecorder.");
+      onError("Perangkat ini belum mendukung fitur rekam suara langsung.");
       return;
     }
 
@@ -175,7 +175,7 @@ export function VoiceRecorderButton({
           return;
         }
         if (blob.size > HARD_UPLOAD_MAX_BYTES) {
-          onError("Ukuran rekaman suara melebihi batas 4 MB. Coba rekam lebih singkat.");
+          onError("Rekaman suara terlalu panjang. Coba ucapkan lebih singkat dan jelas.");
           return;
         }
         onAudioReady(blob, `rekaman_${Date.now()}.${ext}`);
@@ -199,7 +199,7 @@ export function VoiceRecorderButton({
       setRecordingState(false);
       if (err instanceof DOMException && err.name === "NotAllowedError") {
         onError(
-          "Izin mikrofon ditolak. Aktifkan izin mikrofon pada pengaturan browser agar bisa mencatat lewat suara.",
+          "Izin mikrofon belum aktif. Izinkan akses mikrofon di pengaturan perangkat Anda agar bisa mencatat lewat suara.",
         );
       } else if (err instanceof DOMException && err.name === "NotFoundError") {
         onError("Mikrofon tidak ditemukan pada perangkat ini.");

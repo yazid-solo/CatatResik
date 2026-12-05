@@ -220,7 +220,7 @@ def get_cashflow_summary(
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Gagal memuat laporan Tutup Kas dari database.",
+            detail="Gagal memuat laporan Tutup Kas. Silakan coba muat ulang.",
         ) from exc
 
     return _assemble_summary(
@@ -270,7 +270,7 @@ def export_cashflow_excel(
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Gagal menyiapkan file Excel laporan dari database.",
+            detail="Gagal menyiapkan file Excel laporan. Silakan coba lagi.",
         ) from exc
 
     summary = _assemble_summary(

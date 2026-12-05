@@ -103,7 +103,7 @@ export function CameraCaptureModal({
 
       if (typeof window !== "undefined" && window.isSecureContext === false) {
         setCameraError(
-          "Kamera langsung membutuhkan koneksi HTTPS (atau localhost). Anda tetap dapat memilih foto dari galeri.",
+          "Kamera langsung belum dapat dibuka pada tautan ini. Anda tetap dapat memilih foto dari Galeri.",
         );
         return;
       }
@@ -114,7 +114,7 @@ export function CameraCaptureModal({
         typeof navigator.mediaDevices.getUserMedia !== "function"
       ) {
         setCameraError(
-          "Browser ini belum mendukung akses kamera langsung. Gunakan tombol Galeri untuk memilih foto.",
+          "Perangkat ini belum mendukung kamera langsung di sini. Gunakan tombol Galeri untuk memilih foto.",
         );
         return;
       }
@@ -163,7 +163,7 @@ export function CameraCaptureModal({
         if (err instanceof DOMException) {
           if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
             setCameraError(
-              "Izin kamera ditolak. Aktifkan izin kamera pada ikon gembok di bilah alamat browser, lalu tekan Coba Lagi.",
+              "Izin kamera belum aktif. Izinkan akses kamera di pengaturan perangkat Anda, lalu tekan Coba Lagi.",
             );
             return;
           }
@@ -380,7 +380,7 @@ export function CameraCaptureModal({
       setCameraError(
         err instanceof Error
           ? err.message
-          : "Gagal memproses foto. Pastikan format file adalah JPEG, PNG, atau WebP.",
+          : "Foto tidak dapat diproses. Pastikan Anda memilih gambar berformat JPG atau PNG.",
       );
     } finally {
       setCapturing(false);
@@ -422,7 +422,7 @@ export function CameraCaptureModal({
             </h2>
             <p className="text-[11px] text-[#525B65]">
               {captured
-                ? `Terkompresi ${formatFileSize(captured.bytes)} · ${capturedHint}`
+                ? `Siap digunakan (${formatFileSize(captured.bytes)}) · ${capturedHint}`
                 : subtitle}
             </p>
           </div>

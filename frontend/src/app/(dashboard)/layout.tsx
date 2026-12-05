@@ -248,7 +248,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
                     <button
                       type="button"
                       onClick={clearCaptureError}
-                      aria-label="Tutup pesan error"
+                      aria-label="Tutup pemberitahuan"
                       className="shrink-0 rounded p-0.5 hover:bg-[#B91C1C]/10"
                     >
                       <X className="h-3.5 w-3.5" />

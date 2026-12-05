@@ -60,7 +60,7 @@ function loadImageElement(file: File): Promise<HTMLImageElement> {
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);
-      reject(new Error("File tidak dapat dibaca sebagai gambar. Gunakan foto JPEG, PNG, atau WebP."));
+      reject(new Error("Foto tidak dapat dibaca. Pastikan Anda memilih gambar yang jelas dan tidak rusak."));
     };
     img.src = url;
   });
@@ -71,7 +71,7 @@ function canvasToJpegBlob(canvas: HTMLCanvasElement, quality: number): Promise<B
     canvas.toBlob(
       (blob) => {
         if (blob) resolve(blob);
-        else reject(new Error("Gagal mengompresi foto di browser."));
+        else reject(new Error("Gagal menyiapkan foto. Silakan coba ambil foto ulang."));
       },
       "image/jpeg",
       quality,
@@ -90,7 +90,7 @@ async function compressVisualSource(
   outputFilename: string,
 ): Promise<CompressedImageResult> {
   if (!naturalW || !naturalH) {
-    throw new Error("Dimensi gambar tidak valid. Coba ambil foto ulang.");
+    throw new Error("Foto tidak terbaca dengan benar. Silakan ambil foto ulang.");
   }
 
   let scale = Math.min(1, MAX_IMAGE_DIMENSION_PX / Math.max(naturalW, naturalH));
@@ -100,7 +100,7 @@ async function compressVisualSource(
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
   if (!ctx) {
-    throw new Error("Browser tidak mendukung pemrosesan gambar Canvas.");
+    throw new Error("Perangkat ini belum dapat memproses foto secara langsung.");
   }
 
   const renderAtSize = async (w: number, h: number, quality: number): Promise<Blob> => {
@@ -130,7 +130,7 @@ async function compressVisualSource(
   }
 
   if (blob.size > HARD_UPLOAD_MAX_BYTES) {
-    throw new Error("Ukuran foto masih melebihi 4 MB. Coba ambil foto dengan resolusi lebih kecil.");
+    throw new Error("Ukuran foto masih terlalu besar (maksimal 4 MB). Coba ambil foto ulang.");
   }
 
   const previewUrl = URL.createObjectURL(blob);
@@ -174,13 +174,13 @@ const ACCEPTED_IMAGE_TYPES = new Set([
 export async function compressImageForUpload(file: File): Promise<CompressedImageResult> {
   const mime = (file.type || "").toLowerCase();
   if (mime === "image/svg+xml" || (mime && !ACCEPTED_IMAGE_TYPES.has(mime))) {
-    throw new Error("Format file tidak didukung. Pilih foto berformat JPEG, PNG, atau WebP.");
+    throw new Error("Jenis berkas tidak didukung. Mohon pilih foto berformat JPG atau PNG.");
   }
   if (file.size === 0) {
-    throw new Error("File foto kosong. Silakan ambil foto ulang.");
+    throw new Error("Foto kosong atau belum termuat. Silakan ambil foto ulang.");
   }
   if (file.size > MAX_RAW_INPUT_IMAGE_BYTES) {
-    throw new Error("Ukuran file foto terlalu besar (> 25 MB). Pilih foto lain yang lebih ringan.");
+    throw new Error("Ukuran foto terlalu besar. Pilih foto lain yang lebih ringan.");
   }
 
   const img = await loadImageElement(file);

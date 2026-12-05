@@ -85,42 +85,58 @@ async function extractErrorDetail(response: Response): Promise<string | null> {
   }
 }
 
+// Pola istilah teknis internal yang tidak boleh bocor langsung ke pesan pengguna.
+const TECHNICAL_DETAIL_PATTERN =
+  /\b(supabase|postgrest|postgres|postgresql|fastapi|uvicorn|pydantic|jwt|pkce|oauth|bearer|rls|sql|traceback|stack\s*trace|exception|schema|payload|endpoint|bucket|private\s*storage|signed\s*url|gemini|api[_ ]?key|env\.local|next_public_|allowed_origins|redirect_to|refresh[_ ]token|unit_price_idr|line_total_idr|min_price_idr|max_price_idr|price_idr|quick_prices|raw_ai_json|payment_method|mediarecorder|localhost|127\.0\.0\.1|429\/503|field\s+required|input\s+should\s+be|string\s+should\s+have|extra\s+inputs|value\s+is\s+not\s+a\s+valid|failed\s+to\s+fetch|networkerror)\b|\/api\/v1\//i;
+
+function sanitizeUserFacingDetail(detail: string | null): string | null {
+  if (!detail) return null;
+  const cleaned = detail.trim();
+  if (!cleaned) return null;
+  if (TECHNICAL_DETAIL_PATTERN.test(cleaned)) {
+    return null;
+  }
+  return cleaned;
+}
+
 function buildFriendlyErrorMessage(
   status: number,
   detail: string | null,
   retryAfterSeconds: number | null,
 ): string {
+  const safeDetail = sanitizeUserFacingDetail(detail);
+
   if (status === 401) {
-    return detail || "Sesi Anda telah berakhir. Silakan masuk kembali.";
+    return safeDetail || "Sesi masuk Anda telah berakhir. Silakan masuk kembali.";
   }
   if (status === 409) {
-    return detail || "Data bertabrakan (tagihan sudah lunas atau nama sudah digunakan).";
+    return safeDetail || "Data sudah tercatat sebelumnya (tagihan sudah lunas atau nama sudah digunakan).";
   }
   if (status === 413) {
-    return detail || "Ukuran file melebihi batas maksimal 4 MB. Gunakan foto yang lebih kecil.";
+    return safeDetail || "Ukuran foto atau rekaman terlalu besar (maksimal 4 MB). Coba ulangi dengan ukuran lebih kecil.";
   }
   if (status === 400 || status === 422) {
-    return detail || "Data atau format file tidak valid. Periksa kembali isian Anda.";
+    return safeDetail || "Data yang dimasukkan belum sesuai. Mohon periksa kembali isian Anda.";
   }
   if (status === 429) {
     if (retryAfterSeconds) {
-      return `Permintaan terlalu cepat. Coba lagi dalam ${retryAfterSeconds} detik.`;
+      return `Permintaan terlalu cepat. Mohon tunggu ${retryAfterSeconds} detik lalu coba lagi.`;
     }
-    return detail || "Permintaan terlalu cepat. Mohon tunggu sebentar lalu coba lagi.";
+    return safeDetail || "Permintaan terlalu cepat. Mohon tunggu sebentar lalu coba lagi.";
   }
   if (status === 404) {
-    return detail || "Data yang diminta tidak ditemukan.";
+    return safeDetail || "Data yang diminta tidak ditemukan.";
   }
   if (status === 504) {
-    return detail || "Server membutuhkan waktu terlalu lama. Periksa koneksi lalu coba lagi.";
+    return safeDetail || "Proses membutuhkan waktu terlalu lama. Periksa koneksi internet Anda lalu coba lagi.";
   }
   if (status === 503) {
-    return detail || "Layanan sementara sibuk atau koneksi ke server terputus. Silakan coba lagi.";
+    return safeDetail || "Layanan sedang sibuk atau koneksi terganggu. Mohon coba beberapa saat lagi.";
   }
   if (status >= 500) {
-    return detail || "Server sedang sibuk. Silakan coba beberapa saat lagi.";
+    return safeDetail || "Terjadi gangguan sementara. Mohon coba beberapa saat lagi.";
   }
-  return detail || "Terjadi kesalahan saat memproses permintaan.";
+  return safeDetail || "Terjadi kendala saat memproses permintaan. Silakan coba lagi.";
 }
 
 async function getAccessToken(): Promise<string | null> {
@@ -215,7 +231,7 @@ interface RequestOptions {
 async function apiFetchResponse(path: string, options: RequestOptions = {}): Promise<Response> {
   if (!isApiConfigured()) {
     throw new ApiError(
-      "Konfigurasi server (NEXT_PUBLIC_API_BASE_URL) belum diatur pada lingkungan aplikasi.",
+      "Layanan CatatResik sedang belum tersedia saat ini. Silakan coba beberapa saat lagi.",
       503,
     );
   }
@@ -261,9 +277,9 @@ async function apiFetchResponse(path: string, options: RequestOptions = {}): Pro
     const timerId =
       timeoutMs > 0
         ? globalThis.setTimeout(() => {
-            timedOut = true;
-            controller.abort();
-          }, timeoutMs)
+          timedOut = true;
+          controller.abort();
+        }, timeoutMs)
         : null;
 
     try {
@@ -277,7 +293,7 @@ async function apiFetchResponse(path: string, options: RequestOptions = {}): Pro
     } catch (err) {
       if (timedOut) {
         throw new ApiError(
-          "Permintaan ke server terlalu lama. Periksa koneksi jaringan lalu coba muat ulang.",
+          "Koneksi membutuhkan waktu terlalu lama. Periksa internet Anda lalu coba muat ulang.",
           504,
         );
       }
@@ -285,7 +301,7 @@ async function apiFetchResponse(path: string, options: RequestOptions = {}): Pro
         throw err;
       }
       throw new ApiError(
-        "Tidak dapat terhubung ke server CatatResik. Periksa koneksi internet Anda.",
+        "Tidak dapat terhubung ke CatatResik. Periksa koneksi internet Anda lalu coba lagi.",
         0,
       );
     } finally {
@@ -353,7 +369,7 @@ export async function syncSupabaseSession(
     refresh_token: refreshToken,
   });
   if (error) {
-    throw new ApiError("Gagal menyimpan sesi login di browser. Coba masuk kembali.", 401);
+    throw new ApiError("Gagal menyimpan sesi masuk Anda. Silakan coba masuk kembali.", 401);
   }
 }
 

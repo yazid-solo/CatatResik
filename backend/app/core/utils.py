@@ -139,11 +139,11 @@ def format_receipt_code(sequence: int) -> str:
 def build_storage_object_path(shop_id: str, transaction_id: str, kind: str, mime_type: str) -> str:
     """Build strict 1-level private storage path '{shop_id}/{tx_id}_{kind}.{ext}'."""
     if kind not in {"receipt", "payment"}:
-        raise ValueError("Jenis bukti harus 'receipt' atau 'payment'.")
+        raise ValueError("Jenis bukti foto tidak sesuai.")
     normalized_mime = normalize_mime_type(mime_type)
     ext = IMAGE_EXTENSION_BY_MIME.get(normalized_mime)
     if not ext:
-        raise ValueError("Format gambar harus JPEG, PNG, atau WebP.")
+        raise ValueError("Format foto harus JPG atau PNG.")
     return f"{shop_id}/{transaction_id}_{kind}.{ext}"
 
 
@@ -159,7 +159,7 @@ def validate_oauth_redirect_url(redirect_to: str | None, allowed_origins: list[s
     """Ensure OAuth redirect_to belongs strictly to ALLOWED_ORIGINS (anti open-redirect)."""
     normalized_origins = {origin.rstrip("/").lower() for origin in allowed_origins if origin.strip()}
     if not normalized_origins:
-        raise ValueError("ALLOWED_ORIGINS belum dikonfigurasi pada server.")
+        raise ValueError("Layanan masuk dengan Google sedang belum tersedia saat ini.")
 
     if redirect_to is None or not redirect_to.strip():
         default_origin = allowed_origins[0].rstrip("/")
@@ -168,13 +168,11 @@ def validate_oauth_redirect_url(redirect_to: str | None, allowed_origins: list[s
     candidate = redirect_to.strip()
     parsed = urlparse(candidate)
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-        raise ValueError("URL redirect_to tidak valid.")
+        raise ValueError("Tautan tujuan masuk tidak valid.")
 
     candidate_origin = f"{parsed.scheme}://{parsed.netloc}".lower()
     if candidate_origin not in normalized_origins:
-        raise ValueError(
-            "URL redirect_to tidak diizinkan. Origin harus terdaftar pada ALLOWED_ORIGINS."
-        )
+        raise ValueError("Tautan tujuan masuk tidak diizinkan.")
 
     return candidate
 
