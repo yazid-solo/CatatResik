@@ -38,7 +38,7 @@ Desain skema data dan *pricing engine* divalidasi langsung terhadap daftar paket
 Implikasi arsitektural dari data lapangan tersebut:
 1. **Kode lokal tiap toko berbeda:** tabel `service_prices` memiliki kolom `aliases` yang dapat dikelola sendiri oleh setiap pemilik laundry.
 2. **Harga tidak selalu tunggal:** layanan bertipe `range` menyediakan `quick_prices` agar Kartu Konfirmasi 1-Tap memunculkan pilihan nominal cepat ketika harga tidak disebutkan secara lisan.
-3. **Pemisahan akun demo vs tenant baru:** akun demo WF Express memakai katalog resmi di atas (ditambah entri `Antar-Jemput` sesuai konfirmasi tarif lapangan), sedangkan pemilik laundry baru yang mendaftar lewat Google/Email otomatis menerima **preset tarif generik** (`Cuci Setrika Reguler`, `Cuci Express`, `Selimut / Sprei`, `Bed Cover`, `Jas / Satuan`, `Antar-Jemput`) tanpa mewarisi kode `R1`/`R2` milik WF Express.
+3. **Pemisahan pilot WF Express vs tenant baru:** akun pilot resmi WF Express (`wfexpress@gmail.com`) memakai katalog resmi di atas (ditambah draft `Antar-Jemput` sesuai konfirmasi tarif lapangan), sedangkan pemilik laundry baru yang mendaftar lewat Google OAuth atau Email & Sandi otomatis menerima **preset tarif generik** (`Cuci Setrika Reguler`, `Cuci Express`, `Selimut / Sprei`, `Bed Cover`, `Jas / Satuan`, `Antar-Jemput`) tanpa mewarisi kode `R1`/`R2` milik WF Express.
 
 ---
 
@@ -47,7 +47,7 @@ Implikasi arsitektural dari data lapangan tersebut:
 ```mermaid
 flowchart TD
     U["Penjaga Laundry di HP / Desktop (Next.js PWA)"]
-    U -->|"Login Google OAuth / Email / Demo WF"| AUTH["Supabase Auth (JWT)"]
+    U -->|"Login / Daftar Google OAuth & Email"| AUTH["Supabase Auth (JWT)"]
     U -->|"1a. Rekam Suara (noiseSuppression)"| REC["MediaRecorder (webm / mp4)"]
     U -->|"1b. Foto Nota / Struk / QRIS"| CAM["Kamera / Galeri + Kompresi Canvas (< 500 KB)"]
 
@@ -120,13 +120,12 @@ CatatResik/
 ├── .gitignore
 ├── web/                                   # Frontend: Next.js App Router (TypeScript PWA)
 │   ├── public/
-│   │   ├── icons/                         # icon-192.png, icon-512.png, apple-touch-icon.png
-│   │   └── demo-samples/                  # Contoh nota & bukti QRIS untuk pengujian cepat
+│   │   └── icons/                         # icon-192.png, icon-512.png, apple-touch-icon.png
 │   └── src/
 │       ├── app/
 │       │   ├── manifest.ts                # Konfigurasi PWA (Add to Home Screen)
 │       │   ├── layout.tsx                 # Font Plus Jakarta Sans, SmoothScrollProvider & metadata
-│       │   ├── login/page.tsx             # 1-Klik Demo WF Express, Google OAuth, Email/Sandi
+│       │   ├── login/page.tsx             # Login & Daftar nyata (Google OAuth PKCE & Email/Sandi)
 │       │   ├── auth/callback/route.ts     # Handler callback OAuth Google Supabase
 │       │   ├── onboarding/page.tsx        # Setup 10 detik (Nama Usaha + Preset Generik)
 │       │   └── (dashboard)/
@@ -148,38 +147,41 @@ CatatResik/
 │           ├── format.ts                  # Sumber tunggal formatter Rupiah, berat kg & tanggal WIB
 │           └── whatsapp.ts                # Generator link wa.me + fallback & 3 template pesan
 │
-├── api/                                   # Backend: Python FastAPI (Vercel Python Functions)
-│   ├── requirements.txt                   # fastapi, uvicorn, pydantic, google-genai>=3.5.0, supabase, python-multipart
+├── backend/                               # Backend: Python FastAPI (Vercel Python Functions)
+│   ├── requirements.txt                   # fastapi, uvicorn, pydantic, google-genai>=3.5.0, supabase, python-multipart, tzdata
+│   ├── requirements-dev.txt               # pytest, httpx (pengujian lokal)
 │   ├── vercel.json                        # Konfigurasi runtime Python Functions (sin1)
-│   ├── .env.example                       # Template variabel lingkungan (tanpa secret)
-│   └── app/
-│       ├── main.py                        # Inisialisasi FastAPI, CORSMiddleware ketat & Routers
-│       ├── core/
-│       │   ├── config.py                  # Pydantic Settings
-│       │   ├── auth.py                    # Verifikasi Bearer JWT & klien Supabase ber-JWT (RLS)
-│       │   └── rate_limit.py              # Sliding-window rate limiter untuk endpoint AI
-│       ├── schemas/
-│       │   ├── ai.py                      # Skema Pydantic v2 Structured Output Gemini
-│       │   ├── transactions.py            # Skema transaksi, pelunasan & status cucian
-│       │   └── shop.py                    # Skema auth, onboarding, katalog harga & tutup kas
-│       ├── services/
-│       │   ├── gemini_service.py          # Integrasi google-genai (gemini-4-hydrogen, store=False)
-│       │   ├── pricing_engine.py          # Deterministic Pricing Engine (murni Python)
-│       │   ├── qris_matcher.py            # Pencocokan nominal & nama tagihan BELUM_BAYAR
-│       │   └── onboarding_service.py      # Auto-create toko + preset harga generik
-│       └── routers/
-│           ├── auth_demo.py               # POST /api/v1/auth/demo & /demo/reset + auth helper
-│           ├── onboarding.py              # POST /api/v1/shops/setup & GET /api/v1/shops/me
-│           ├── ai.py                      # POST /api/v1/ai/extract (Audio / Foto)
-│           ├── transactions.py            # GET/POST /transactions, PATCH /pay & /status
-│           ├── prices.py                  # CRUD /api/v1/prices (tetap, rentang & aliases)
-│           └── reports.py                 # GET /api/v1/reports/summary?period=daily|weekly
+│   ├── .env.template                      # Template variabel lingkungan (tanpa secret)
+│   ├── app/
+│   │   ├── main.py                        # FastAPI, CORSMiddleware ketat, security headers & global handler
+│   │   ├── core/
+│   │   │   ├── config.py                  # Pydantic Settings (anti CORS wildcard '*')
+│   │   │   ├── auth.py                    # Verifikasi Bearer JWT & klien Supabase ber-JWT (RLS)
+│   │   │   ├── rate_limit.py              # Sliding-window rate limiter per-user (AI) & per-IP (Auth)
+│   │   │   └── utils.py                   # WIB, sanitasi WA, magic-bytes media, anti prompt-injection helper
+│   │   ├── schemas/
+│   │   │   ├── ai.py                      # Skema Pydantic v2 Structured Output Gemini
+│   │   │   ├── transactions.py            # Skema transaksi, pelunasan, status cucian & batas audit JSON
+│   │   │   └── shop.py                    # Skema auth Google/Email, onboarding, katalog harga & tutup kas
+│   │   ├── services/
+│   │   │   ├── gemini_service.py          # Integrasi google-genai (gemini-4-hydrogen, store=False, anti prompt-injection)
+│   │   │   ├── pricing_engine.py          # Deterministic Pricing Engine (murni Python, anti manipulasi tarif tetap)
+│   │   │   ├── qris_matcher.py            # Pencocokan nominal & nama tagihan BELUM_BAYAR + lookup WA aman
+│   │   │   └── onboarding_service.py      # Auto-create toko + preset harga generik
+│   │   └── routers/
+│   │       ├── auth.py                    # /auth/register, /login, /google/url, /google/exchange, /refresh, /me
+│   │       ├── onboarding.py              # POST /api/v1/shops/setup & GET /api/v1/shops/me
+│   │       ├── ai.py                      # POST /api/v1/ai/extract (Audio / Foto + validasi magic bytes)
+│   │       ├── transactions.py            # GET/POST /transactions, PATCH /pay & /status, upload & Signed URL
+│   │       ├── prices.py                  # CRUD /api/v1/prices (tetap, rentang, draft & aliases)
+│   │       └── reports.py                 # GET /api/v1/reports/summary?period=daily|weekly
+│   └── tests/                             # 39 unit, kontrak API, & audit keamanan pytest
 │
 └── supabase/
     └── migrations/
-        ├── 001_schema_and_views.sql       # 4 tabel inti, 6+ indeks & view v_daily_cashflow
+        ├── 001_schema_and_views.sql       # 4 tabel inti, indeks performa & view v_daily_cashflow
         ├── 002_rls_and_storage.sql        # RLS ketat 4 tabel & private bucket receipts
-        └── 003_seed_wf_express.sql        # Seed katalog resmi WF Express untuk akun demo
+        └── 003_seed_wf_express.sql        # Seed katalog resmi WF Express (studi kasus pilot)
 ```
 
 ---
@@ -189,9 +191,9 @@ CatatResik/
 Akurasi pembukuan dijaga dengan 4 lapisan pengaman:
 
 1. **Pra-pemrosesan Client:** mikrofon mengaktifkan `noiseSuppression: true`, `echoCancellation: true`, `autoGainControl: true` (batas durasi 30 detik); foto dikompres ke `< 500 KB` sebelum diunggah.
-2. **Konteks Dinamis per Toko (`store=False`):** setiap panggilan `client.interactions.create` ke `gemini-4-hydrogen` menyisipkan daftar harga aktif toko (termasuk `aliases`), maksimal 20 transaksi `BELUM_BAYAR` terakhir (saat input gambar), dan *auto-lookup* `customer_wa` dari riwayat transaksi nama pelanggan yang sama. Konfigurasi model tidak menggunakan parameter `temperature`/`top_p`/`top_k` yang sudah *deprecated* pada Gemini 4 (`thinking_level="low"` untuk respons cepat di HP).
+2. **Konteks Dinamis & Anti Prompt Injection (`store=False`):** setiap panggilan `client.interactions.create` ke `gemini-4-hydrogen` menyisipkan daftar harga aktif toko (dalam `<shop_catalog_data>`), maksimal 20 transaksi `BELUM_BAYAR` terakhir (dalam `<unpaid_bills_data>` saat input gambar), *auto-lookup* `customer_wa` dengan *escape* wildcard LIKE, pemisahan data vs instruksi, deteksi pola instruksi mencurigakan, serta tanpa *tool calling*. Konfigurasi model tidak menggunakan parameter `temperature`/`top_p`/`top_k` (`thinking_level="low"` untuk respons cepat di HP).
 3. **Kalkulasi Deterministik di Python (`pricing_engine.py`):**
-   * Untuk `ORDER_LAUNDRY`: AI hanya mengeluarkan `matched_service_id`, `qty`, `explicit_unit_price` (hanya jika diucapkan/tertulis eksplisit), dan `written_total_idr` (jika nota kertas memuat total manual). Python menghitung `subtotal = round(qty * unit_price)` dan `calculated_total = sum(subtotals)`.
+   * Untuk `ORDER_LAUNDRY`: AI hanya mengeluarkan `matched_service_id`, `qty`, `explicit_unit_price` (hanya jika diucapkan/tertulis eksplisit), dan `written_total_idr` (jika nota kertas memuat total manual). Python menghitung `subtotal = round(qty * unit_price)` dan `calculated_total = sum(subtotals)`, serta menegakkan tarif katalog `fixed` secara otoritatif agar tahan terhadap *prompt injection*.
    * Untuk `PENGELUARAN`: memakai `expense_items` dengan field `line_total_idr` (total per baris, bukan harga satuan, agar frasa seperti *"beli pewangi 2 jerigen 70 ribu"* tidak salah dikali menjadi `140.000`), dengan metode bayar default `TUNAI` (dapat diganti 1-tap ke `QRIS`/`TRANSFER`).
    * **Item non-katalog (*custom fallback*):** item di luar katalog toko tetap diterima dengan `matched_service_id: null` tanpa error.
    * **Deteksi selisih nota kertas:** membandingkan `written_total_idr` terhadap `calculated_total` dan menampilkan peringatan selisih sebelum disimpan.
@@ -205,9 +207,11 @@ Akurasi pembukuan dijaga dengan 4 lapisan pengaman:
 | Method & Endpoint | Fungsi | Validasi & Keamanan |
 | :--- | :--- | :--- |
 | `GET /health` | Status kesehatan server & konfigurasi | Publik (tanpa mengekspos kredensial). |
-| `POST /api/v1/auth/demo` | Login 1-klik akun demo resmi WF Express (plus `POST /api/v1/auth/demo/reset` berproteksi JWT demo) | Terbatas hanya untuk akun demo WF Express. |
-| `POST /api/v1/shops/setup` | Membuat profil `shops` + menyalin preset harga generik laundry (idempotent, 1 akun = 1 toko) | Wajib `Bearer JWT`, RLS aktif. |
-| `POST /api/v1/ai/extract` | Menerima `multipart/form-data` (audio/foto maks `4 MB`), ekstraksi via `gemini-4-hydrogen` (`store=False`), kalkulasi `pricing_engine.py`, dan pencocokan `qris_matcher.py` | Wajib `Bearer JWT`, cek MIME & ukuran file, rate-limit per user. |
+| `POST /api/v1/auth/register` & `/login` | Daftar akun baru pakai Email & Sandi (otomatis buat toko + 6 preset generik bila sesi aktif) & masuk akun nyata | Rate-limit per-IP, validasi email/sandi ketat, RLS aktif. |
+| `POST /api/v1/auth/google/url` & `/google/exchange` | Autentikasi & registrasi Google OAuth 2.0 (PKCE S256) via Supabase Auth | Validasi `redirect_to` ketat ke `ALLOWED_ORIGINS` (anti *open redirect*), rate-limit per-IP. |
+| `POST /api/v1/auth/refresh` & `GET /api/v1/auth/me` | Perpanjang sesi JWT & cek profil toko / status `needs_onboarding` | Rate-limit per-IP (`/refresh`), wajib `Bearer JWT` (`/me`). |
+| `POST /api/v1/shops/setup` & `GET /api/v1/shops/me` | Membuat profil `shops` + menyalin preset harga generik laundry (idempotent, 1 akun = 1 toko) | Wajib `Bearer JWT`, RLS aktif. |
+| `POST /api/v1/ai/extract` | Menerima `multipart/form-data` (audio/foto maks `4 MB`), validasi *magic bytes*, ekstraksi via `gemini-4-hydrogen` (`store=False`, anti *prompt injection*), kalkulasi `pricing_engine.py`, dan pencocokan `qris_matcher.py` | Wajib `Bearer JWT`, cek MIME + *magic bytes* & ukuran file, rate-limit per user. |
 | `GET / POST /api/v1/transactions` | Memuat transaksi (mendukung filter `payment_status`, `laundry_status`, dan `stale_unpicked_days=3` untuk cucian selesai `> 3 hari`) / menyimpan transaksi baru + `ai_audit_logs` + kode nota `#CR-001` + upload & *Signed URL* 5 menit untuk private bucket `receipts` | Validasi Pydantic v2, hitung ulang total di server Python, RLS via JWT user. |
 | `PATCH /api/v1/transactions/{id}/pay` | Melunasi tagihan `BELUM_BAYAR` -> `LUNAS`, mengisi `payment_method`, `paid_at`, & `payment_proof_path` (tanpa menimpa `receipt_image_path`) | Idempotent (tolak jika sudah `LUNAS`), RLS `USING + WITH CHECK`. |
 | `PATCH /api/v1/transactions/{id}/status` | Memperbarui status cucian (`DIPROSES` -> `SELESAI` [mengisi `completed_at`] -> `DIAMBIL`) | Khusus transaksi `PEMASUKAN`, enum Pydantic + RLS. |
@@ -225,14 +229,15 @@ Akurasi pembukuan dijaga dengan 4 lapisan pengaman:
 * **`public.ai_audit_logs`** — Audit *raw output* AI, penanda koreksi pengguna (`was_edited`), dan latensi.
 * **`public.v_daily_cashflow`** — View arus kas harian WIB dengan `WITH (security_invoker = true)` yang mengelompokkan berdasarkan `(COALESCE(paid_at, created_at) AT TIME ZONE 'Asia/Jakarta')::date` dan menghitung `saldo_laci_tunai = masuk_tunai - keluar_tunai`.
 
-### 7 Lapisan Keamanan Nyata
+### 8 Lapisan Keamanan Nyata
 1. **Row Level Security (RLS) di 4 tabel:** seluruh policy menggunakan `TO authenticated` dan `(SELECT auth.uid())`, hak akses `PUBLIC`/`anon` dicabut, serta seluruh policy `UPDATE` menerapkan `USING` dan `WITH CHECK`.
-2. **Private Storage Bucket (`receipts`) + Signed URL:** foto nota (`{shop_id}/{transaction_id}_receipt.jpg`) dan bukti QRIS (`{shop_id}/{transaction_id}_payment.jpg`) disimpan terpisah di bucket privat dan diakses melalui *signed URL* berdurasi singkat (5 menit).
+2. **Private Storage Bucket (`receipts`) + Signed URL:** foto nota (`{shop_id}/{transaction_id}_receipt.{ext}`) dan bukti QRIS (`{shop_id}/{transaction_id}_payment.{ext}`) disimpan terpisah di bucket privat dengan regex allowlist UUID ketat dan diakses melalui *signed URL* berdurasi singkat (5 menit).
 3. **Zero Client-Side Secret Exposure:** `GEMINI_API_KEY` dan konfigurasi sensitif hanya berada di server FastAPI.
-4. **Privasi Data AI (`store=False`):** rekaman suara, foto nota, dan bukti QRIS tidak disimpan di server Gemini.
-5. **JWT Forwarding ke RLS (Anti Bypass):** FastAPI memverifikasi `Authorization: Bearer <token>` lewat `supabase.auth.get_user(token)` dan menjalankan seluruh query menggunakan klien ber-JWT user tersebut (tanpa `service_role` bypass), dibatasi `CORSMiddleware` ketat.
-6. **Validasi Input & Proteksi Kuota:** skema Pydantic v2 di semua endpoint, validasi MIME & batas upload `4 MB`, sanitasi nomor WA (`628...`), dan *rate limit* per user pada `/api/v1/ai/extract`.
-7. **Audit Otomatis:** pengecekan rutin menggunakan Supabase Security Advisors sebelum deploy.
+4. **Privasi Data AI (`store=False`) & Anti Prompt Injection Berlapis:** rekaman suara, foto nota, dan bukti QRIS tidak disimpan di server Gemini; konteks dipisahkan memakai tag data eksplisit, tanpa *tool calling*, detektor pola instruksi mencurigakan aktif, dan tarif katalog `fixed` tidak dapat ditimpa diam-diam oleh teks injeksi.
+5. **JWT Forwarding ke RLS (Anti Bypass):** FastAPI memverifikasi `Authorization: Bearer <token>` lewat `supabase.auth.get_user(token)` dan menjalankan seluruh query menggunakan klien ber-JWT user tersebut (tanpa `service_role` bypass), dibatasi `CORSMiddleware` ketat & validasi `redirect_to` OAuth anti *open redirect*.
+6. **Validasi Input, Magic Bytes & Proteksi Kuota:** skema Pydantic v2 dengan batas nominal/kuantitas wajar (`MAX_IDR_AMOUNT`, maks 50 item, `raw_ai_json <= 32 KB`), validasi *magic bytes* biner media (anti *MIME spoofing* HTML/SVG/EXE), batas upload `4 MB`, sanitasi nomor WA (`628...`), escape wildcard LIKE PostgREST, serta *rate limit* per-user (`/ai/extract`) & per-IP (`/auth/*`).
+7. **HTTP Security Headers & Anti Stack-Trace Leak:** header `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `Cache-Control: no-store` pada `/api/*`, dan *global exception handler* generik.
+8. **Audit Otomatis:** pengecekan rutin menggunakan Supabase Security Advisors dan 39 pengujian otomatis `pytest` (termasuk [test_security_audit.py](./backend/tests/test_security_audit.py)).
 
 ---
 
@@ -261,7 +266,7 @@ CatatResik dirancang dengan pendekatan utilitas buku kas yang terang, tenang, da
 * **Smooth Scroll (`Lenis`):** dijalankan lewat `SmoothScrollProvider.tsx` yang tersinkron ke `ScrollTrigger.update` dan `gsap.ticker` (`lagSmoothing(0)`), dengan `data-lenis-prevent` pada container scroll internal (*Bottom Sheet* / modal) agar scroll di layar sentuh tetap mulus.
 * **Word-by-Word Scroll Reveal (`SplitWords.tsx`):** judul utama dan keterangan section muncul per kata saat masuk viewport menggunakan `GSAP + ScrollTrigger` (`once: true`, `overflow-hidden` word masks, `aria-label` lengkap untuk aksesibilitas).
 * **Animasi Masuk Kartu & Micro-Hover Presisi:** kartu masuk dengan *stagger* ringan (`clearProps: "transform"` agar tidak mengganggu `position: fixed`), micro-hover `-2px` aktif khusus perangkat pointer (`@media (hover: hover) and (pointer: fine)`, `CLS = 0`), dan `active:scale-[0.985]` di layar sentuh. Seluruh animasi wajib memakai `gsap.context().revert()`, menghormati `prefers-reduced-motion`, dan tidak pernah menunda tombol aksi utama di atas *fold*.
-* **Realistis & Modular (Zero-Dummy, DRY):** seluruh layar membaca data asli dari Supabase PostgreSQL melalui RLS JWT — tanpa array transaksi/pelanggan/WA/AI dummy di kode runtime, dan tanpa duplikasi utilitas formatter maupun skema. Detail kontrak lengkap tercatat di [AGENTS.md](./AGENTS.md) dan [BLUEPRINT.md](./BLUEPRINT.md).
+* **Realistis & Modular (Nol Data Tiruan, DRY):** seluruh layar membaca data asli dari Supabase PostgreSQL melalui RLS JWT — tanpa array transaksi/pelanggan/WA/AI tiruan maupun jalur pintas demo di kode runtime, dan tanpa duplikasi utilitas formatter maupun skema. Detail kontrak lengkap tercatat di [AGENTS.md](./AGENTS.md) dan [BLUEPRINT.md](./BLUEPRINT.md).
 
 ---
 
@@ -277,32 +282,33 @@ CatatResik dirancang dengan pendekatan utilitas buku kas yang terang, tenang, da
 Jalankan 3 file di `supabase/migrations/` secara berurutan:
 1. `001_schema_and_views.sql`
 2. `002_rls_and_storage.sql`
-3. Buat akun demo `demo@wfexpress.id` di **Supabase Auth → Users**, lalu jalankan `003_seed_wf_express.sql`.
+3. Buat akun pilot resmi WF Express (`wfexpress@gmail.com`) di **Supabase Auth → Users**, lalu isi katalog resmi WF Express (`003_seed_wf_express.sql`).
 
-### 2. Menjalankan Backend (`api/`)
-Salin `api/.env.example` menjadi `api/.env` lalu isi kredensial server-only:
+### 2. Menjalankan Backend (`backend/`)
+Salin `backend/.env.template` menjadi `backend/.env` lalu isi kredensial server-only:
 
 ```env
 SUPABASE_URL="https://<project-ref>.supabase.co"
 SUPABASE_PUBLISHABLE_KEY="sb_publishable_..."
-GEMINI_API_KEY="AIza..."
+GEMINI_API_KEY="AQ...."
 GEMINI_API_KEY_FALLBACK=""
 GEMINI_MODEL="gemini-4-hydrogen"
 GEMINI_FALLBACK_MODEL="gemini-3.5-flash-lite"
 ALLOWED_ORIGINS="http://localhost:3000,https://catatresik.vercel.app"
-DEMO_ACCOUNT_EMAIL="demo@wfexpress.id"
-DEMO_ACCOUNT_PASSWORD="<password-khusus-demo>"
 ```
 
 ```powershell
-cd api
+cd backend
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
 ```
 
-Dokumentasi Swagger UI tersedia di `http://localhost:8000/docs`.
+Dokumentasi Swagger UI tersedia di `http://localhost:8000/docs`. Untuk menjalankan pengujian unit, kontrak API, & audit keamanan:
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m pytest -v
+```
 
 ### 3. Menjalankan Frontend (`web/`)
 Buat `web/.env.local` (jangan pernah menaruh `GEMINI_API_KEY` atau `SUPABASE_SECRET_KEY` di Frontend):
@@ -329,7 +335,7 @@ Aplikasi berjalan di `http://localhost:3000`. Untuk pengujian mikrofon, kamera, 
 Sebelum menulis kode, setiap anggota tim dan coding agent wajib membaca [AGENTS.md](./AGENTS.md) dan [BLUEPRINT.md](./BLUEPRINT.md). Untuk mencegah *merge conflict* selama sprint 2 hari, setiap peran bekerja di branch dan foldernya masing-masing:
 
 * **Database (`feat/database`):** hanya mengubah `supabase/`
-* **Backend (`feat/backend`):** hanya mengubah `api/`
+* **Backend (`feat/backend`):** hanya mengubah `backend/`
 * **Frontend (`feat/frontend`):** hanya mengubah `web/`
 
 Alur penggabungan standar:
@@ -342,8 +348,8 @@ Gabungkan ke `main` melalui *Pull Request* di GitHub setelah setiap modul selesa
 
 ---
 
-## Skenario Pengujian & Live Demo (3 Menit)
+## Skenario Pengujian & Operasional Nyata (3 Menit)
 
-1. **Input Suara + Kode Lokal + Harga Rentang:** Ucapkan *"Mas Andi 3,5 kilo R1 sama bed cover satu, belum bayar"* -> sistem menghitung `R1` (`Rp28.000`) dan menampilkan pilihan cepat Bed Cover (`[25rb] [30rb] [35rb] [40rb]`) -> pilih `30rb` -> total `Rp58.000` -> simpan (`#CR-001`).
+1. **Login Akun Nyata + Input Suara + Kode Lokal + Harga Rentang:** Masuk akun pilot WF Express lewat Google OAuth atau Email & Sandi -> ucapkan *"Mas Andi 3,5 kilo R1 sama bed cover satu, belum bayar"* -> sistem menghitung `R1` (`Rp28.000`) dan menampilkan pilihan cepat Bed Cover (`[25rb] [30rb] [35rb] [40rb]`) -> tap `30rb` -> total `Rp58.000` -> simpan (`#CR-001`).
 2. **Smart QRIS Auto-Matcher (Anti Omzet Ganda):** Unggah *screenshot* bukti QRIS Rp58.000 atas nama Andi -> sistem mendeteksi tagihan `BELUM_BAYAR` Mas Andi -> 1-tap `Lunasi Tagihan` -> saldo QRIS bertambah Rp58.000 tanpa membuat pemasukan ganda.
 3. **Pengeluaran Bahan + Tutup Kas + WA 1-Klik:** Foto struk atau ucapkan *"Beli pewangi 2 jerigen 70 ribu"* -> cek Tab Laporan (**Saldo Laci Tunai**, **Masuk QRIS/Transfer**, **Laba Bersih Kas**, dan **Piutang Aktif** diperbarui *real-time*) -> tekan **Kirim WA** untuk mengirim nota digital / kabar cucian selesai.
