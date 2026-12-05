@@ -8,8 +8,8 @@
  */
 
 export const MAX_AUDIO_DURATION_SECONDS = 30;
-export const MAX_IMAGE_DIMENSION_PX = 1280;
-export const TARGET_IMAGE_MAX_BYTES = 500 * 1024; // 500 KB
+export const MAX_IMAGE_DIMENSION_PX = 1024;
+export const TARGET_IMAGE_MAX_BYTES = 260 * 1024; // 260 KB agar upload & baca AI jauh lebih cepat (< 500 KB)
 export const HARD_UPLOAD_MAX_BYTES = 4 * 1024 * 1024; // 4 MB batas Backend
 export const MAX_RAW_INPUT_IMAGE_BYTES = 25 * 1024 * 1024; // 25 MB anti OOM browser
 
@@ -113,7 +113,7 @@ async function compressVisualSource(
     return canvasToJpegBlob(canvas, quality);
   };
 
-  let quality = 0.86;
+  let quality = 0.8;
   let blob = await renderAtSize(width, height, quality);
 
   // Turunkan kualitas bertahap hingga < 500 KB; bila masih di atas 500 KB, perkecil dimensi.

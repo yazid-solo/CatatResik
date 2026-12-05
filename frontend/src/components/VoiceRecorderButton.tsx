@@ -118,6 +118,7 @@ export function VoiceRecorderButton({
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
+          channelCount: 1,
           noiseSuppression: true,
           echoCancellation: true,
           autoGainControl: true,
@@ -129,11 +130,14 @@ export function VoiceRecorderButton({
       cancelledRef.current = false;
       extensionRef.current = codec.extension;
 
-      const recorderOptions: MediaRecorderOptions | undefined = codec.mimeType
-        ? { mimeType: codec.mimeType }
-        : undefined;
-
-      const recorder = new MediaRecorder(stream, recorderOptions);
+      const baseOptions: MediaRecorderOptions = codec.mimeType ? { mimeType: codec.mimeType } : {};
+      let recorder: MediaRecorder;
+      try {
+        // 32 kbps mono sangat jernih untuk suara manusia & ~4x lebih kecil sehingga upload ke AI jauh lebih cepat.
+        recorder = new MediaRecorder(stream, { ...baseOptions, audioBitsPerSecond: 32_000 });
+      } catch {
+        recorder = new MediaRecorder(stream, codec.mimeType ? baseOptions : undefined);
+      }
       mediaRecorderRef.current = recorder;
 
       recorder.ondataavailable = (event: BlobEvent) => {

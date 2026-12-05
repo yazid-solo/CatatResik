@@ -9,7 +9,6 @@ from typing import Any
 
 from supabase import Client
 
-from app.core.utils import escape_postgrest_like
 from app.schemas.ai import QrisMatchCandidate, QrisMatchResult
 from app.schemas.transactions import PaymentMethod
 
@@ -174,36 +173,30 @@ def lookup_customer_wa_from_history(
         return None
 
     try:
-        # Fast path using partial index idx_tx_shop_cust_wa (escape SQL LIKE wildcards)
-        exact_res = (
-            db.table("transactions")
-            .select("customer_name, customer_wa, created_at")
-            .eq("shop_id", shop_id)
-            .not_.is_("customer_wa", "null")
-            .ilike("customer_name", escape_postgrest_like(target_raw))
-            .order("created_at", desc=True)
-            .limit(1)
-            .execute()
-        )
-        exact_rows = exact_res.data or []
-        if exact_rows and exact_rows[0].get("customer_wa"):
-            return str(exact_rows[0]["customer_wa"])
-
-        # Fallback: match honorific-stripped name across recent customers with WA numbers
+        # Single fast query (replaces 2 sequential round-trips) using partial index idx_tx_shop_cust_wa.
         recent_res = (
             db.table("transactions")
             .select("customer_name, customer_wa, created_at")
             .eq("shop_id", shop_id)
             .not_.is_("customer_wa", "null")
             .order("created_at", desc=True)
-            .limit(100)
+            .limit(50)
             .execute()
         )
-        for row in recent_res.data or []:
+        rows = recent_res.data or []
+        target_lower = target_raw.lower()
+
+        # Pass 1: exact case-insensitive match first (newest row wins).
+        for row in rows:
             wa = row.get("customer_wa")
-            if not wa:
-                continue
-            if normalize_person_name(row.get("customer_name")) == target_norm:
+            name = (row.get("customer_name") or "").strip()
+            if wa and name.lower() == target_lower:
+                return str(wa)
+
+        # Pass 2: honorific-stripped match (e.g. "Bu Sari" <-> "Sari").
+        for row in rows:
+            wa = row.get("customer_wa")
+            if wa and normalize_person_name(row.get("customer_name")) == target_norm:
                 return str(wa)
     except Exception:
         return None

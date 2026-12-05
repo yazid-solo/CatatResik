@@ -23,7 +23,10 @@ from app.core.auth import (
 from app.core.config import Settings
 from app.routers.transactions import _next_receipt_sequence
 from app.services.gemini_service import (
+    _clear_gemini_routing_state,
     _is_retryable_gemini_error,
+    _mark_pair_cooldown,
+    _prioritize_attempt_plan,
     extract_multimodal_with_gemini,
 )
 
@@ -122,7 +125,76 @@ def test_gemini_passes_finite_timeout_and_returns_504_on_timeout() -> None:
 
     assert exc_info.value.status_code == 504
     assert len(captured_timeouts) == 1
-    assert captured_timeouts[0] is not None and 0 < captured_timeouts[0] <= 18.0
+    assert captured_timeouts[0] is not None and 0 < captured_timeouts[0] <= 9.5
+
+
+def test_gemini_timeout_jumps_straight_to_fast_fallback_model() -> None:
+    """When primary model times out, skip remaining keys on congested primary and use fast fallback."""
+    _clear_gemini_routing_state()
+    test_settings = Settings(
+        gemini_api_key="AQ.key-1",
+        gemini_api_key_fallback="AQ.key-2",
+        gemini_model="gemini-4-hydrogen",
+        gemini_fallback_model="gemini-3.5-flash-lite",
+    )
+
+    called_models: list[str] = []
+    valid_json = json.dumps(
+        {
+            "doc_type": "ORDER_LAUNDRY",
+            "transcript_or_summary": "Bu Sari R1 2 kilo",
+            "customer_name": "Bu Sari",
+            "items": [{"raw_label": "R1", "qty": 2, "unit": "kg"}],
+            "expense_items": [],
+        }
+    )
+
+    def _fake_create(**kwargs: object) -> SimpleNamespace:
+        model = str(kwargs["model"])
+        called_models.append(model)
+        if model == "gemini-4-hydrogen":
+            raise httpx.ReadTimeout("primary congested")
+        return SimpleNamespace(output_text=valid_json)
+
+    fake_client = MagicMock()
+    fake_client.interactions.create.side_effect = _fake_create
+    jpeg_bytes = b"\xff\xd8\xff\xe0" + b"\x00" * 32
+
+    with patch("app.services.gemini_service._get_gemini_client", return_value=fake_client):
+        result = extract_multimodal_with_gemini(
+            file_bytes=jpeg_bytes,
+            mime_type="image/jpeg",
+            shop_name="Laundry WF Express",
+            catalog=[],
+            settings=test_settings,
+        )
+
+    assert result.model_used == "gemini-3.5-flash-lite"
+    # Must try primary only once, then immediately switch to fast fallback (never waste time on 2nd primary key).
+    assert called_models == ["gemini-4-hydrogen", "gemini-3.5-flash-lite"]
+    _clear_gemini_routing_state()
+
+
+def test_gemini_round_robin_and_cooldown_prioritization() -> None:
+    """Round-robin spreads load across keys and cooled-down pairs are deprioritized."""
+    _clear_gemini_routing_state()
+    base = [
+        ("k1", "gemini-4-hydrogen"),
+        ("k2", "gemini-4-hydrogen"),
+        ("k1", "gemini-3.5-flash-lite"),
+        ("k2", "gemini-3.5-flash-lite"),
+    ]
+    first = _prioritize_attempt_plan(base)
+    second = _prioritize_attempt_plan(base)
+    assert first[0] == ("k1", "gemini-4-hydrogen")
+    assert second[0] == ("k2", "gemini-4-hydrogen")
+
+    # Mark (k1, primary) in cooldown -> must be pushed behind healthy pairs
+    _mark_pair_cooldown("k1", "gemini-4-hydrogen", seconds=30.0)
+    third = _prioritize_attempt_plan(base)
+    assert third[0] == ("k2", "gemini-4-hydrogen")
+    assert third[-1] == ("k1", "gemini-4-hydrogen")
+    _clear_gemini_routing_state()
 
 
 def test_next_receipt_sequence_uses_bounded_ordered_query() -> None:

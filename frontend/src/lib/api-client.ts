@@ -198,7 +198,7 @@ async function handleExpiredSession(): Promise<void> {
 
 const DEFAULT_API_TIMEOUT_MS = 15_000;
 const UPLOAD_API_TIMEOUT_MS = 30_000;
-const EXTRACT_API_TIMEOUT_MS = 45_000;
+const EXTRACT_API_TIMEOUT_MS = 19_500;
 
 interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";

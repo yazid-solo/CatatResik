@@ -91,7 +91,7 @@ def _format_catalog_context(catalog: Sequence[dict[str, Any]]) -> str:
             entry["quick_prices"] = svc.get("quick_prices") or []
         lines.append(entry)
 
-    return json.dumps(lines, ensure_ascii=False)
+    return json.dumps(lines, ensure_ascii=False, separators=(",", ":"))
 
 
 def _format_unpaid_context(unpaid_transactions: Sequence[dict[str, Any]]) -> str:
@@ -107,7 +107,7 @@ def _format_unpaid_context(unpaid_transactions: Sequence[dict[str, Any]]) -> str
         }
         for tx in unpaid_transactions[:20]
     ]
-    return json.dumps(compact, ensure_ascii=False)
+    return json.dumps(compact, ensure_ascii=False, separators=(",", ":"))
 
 
 def _build_system_instruction(
@@ -171,10 +171,17 @@ def _build_system_instruction(
     )
 
 
-_GEMINI_PER_ATTEMPT_TIMEOUT_SECONDS = 18.0
-_GEMINI_TOTAL_BUDGET_SECONDS = 26.0
+_GEMINI_PRIMARY_TIMEOUT_SECONDS = 9.5
+_GEMINI_FALLBACK_TIMEOUT_SECONDS = 7.0
+_GEMINI_TOTAL_BUDGET_SECONDS = 16.5
+_GEMINI_COOLDOWN_SECONDS = 30.0
+_CACHED_RESPONSE_SCHEMA: dict[str, Any] = GeminiExtractionOutput.model_json_schema()
+
 _gemini_clients_lock = threading.Lock()
 _gemini_clients: dict[str, genai.Client] = {}
+_routing_lock = threading.Lock()
+_rr_counter = 0
+_pair_cooldown_until: dict[tuple[str, str], float] = {}
 
 
 def _get_gemini_client(api_key: str) -> genai.Client:
@@ -185,12 +192,74 @@ def _get_gemini_client(api_key: str) -> genai.Client:
             client = genai.Client(
                 api_key=api_key,
                 http_options=types.HttpOptions(
-                    timeout=int(_GEMINI_PER_ATTEMPT_TIMEOUT_SECONDS * 1000),
+                    timeout=int(_GEMINI_PRIMARY_TIMEOUT_SECONDS * 1000),
                     retry_options=types.HttpRetryOptions(attempts=1),
                 ),
             )
             _gemini_clients[api_key] = client
         return client
+
+
+def _mark_pair_cooldown(api_key: str, model_name: str, seconds: float = _GEMINI_COOLDOWN_SECONDS) -> None:
+    with _routing_lock:
+        _pair_cooldown_until[(api_key, model_name)] = time.monotonic() + seconds
+
+
+def _clear_gemini_routing_state() -> None:
+    """Reset round-robin counter and cooldown map (useful in tests)."""
+    global _rr_counter
+    with _routing_lock:
+        _rr_counter = 0
+        _pair_cooldown_until.clear()
+
+
+def _is_model_congestion_error(exc: Exception) -> bool:
+    """Return True when failure indicates model slowness/overload (jump straight to faster fallback model)."""
+    if isinstance(exc, (httpx.TimeoutException, TimeoutError)):
+        return True
+    for attr in ("code", "status_code"):
+        if getattr(exc, attr, None) in (503, 504):
+            return True
+    response = getattr(exc, "response", None)
+    if response is not None and getattr(response, "status_code", None) in (503, 504):
+        return True
+    upper = str(exc).upper()
+    return any(marker in upper for marker in ("503", "504", "UNAVAILABLE", "OVERLOADED", "TIMEOUT", "TIMED OUT"))
+
+
+def _prioritize_attempt_plan(base_plan: Sequence[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Apply round-robin across API keys per model and push recently cooled-down pairs to the back."""
+    global _rr_counter
+    if len(base_plan) <= 1:
+        return list(base_plan)
+
+    # Preserve model order while rotating keys within each model group for even multi-user load balancing.
+    grouped_models: list[str] = []
+    keys_by_model: dict[str, list[str]] = {}
+    for key, model in base_plan:
+        if model not in keys_by_model:
+            grouped_models.append(model)
+            keys_by_model[model] = []
+        keys_by_model[model].append(key)
+
+    now_mono = time.monotonic()
+    with _routing_lock:
+        offset = _rr_counter
+        _rr_counter += 1
+        active_cooldowns = {pair: exp for pair, exp in _pair_cooldown_until.items() if exp > now_mono}
+        _pair_cooldown_until.clear()
+        _pair_cooldown_until.update(active_cooldowns)
+
+    rotated: list[tuple[str, str]] = []
+    for model in grouped_models:
+        keys = keys_by_model[model]
+        shift = offset % len(keys)
+        for key in keys[shift:] + keys[:shift]:
+            rotated.append((key, model))
+
+    healthy = [pair for pair in rotated if pair not in active_cooldowns]
+    cooled = [pair for pair in rotated if pair in active_cooldowns]
+    return healthy + cooled
 
 
 def _is_retryable_gemini_error(exc: Exception) -> bool:
@@ -338,7 +407,7 @@ def extract_multimodal_with_gemini(
     response_format: dict[str, Any] = {
         "type": "text",
         "mime_type": "application/json",
-        "schema": GeminiExtractionOutput.model_json_schema(),
+        "schema": _CACHED_RESPONSE_SCHEMA,
     }
 
     # CRITICAL: NEVER pass deprecated temperature / top_p / top_k on gemini-4-hydrogen or gemini-3.5-flash-lite.
@@ -346,18 +415,33 @@ def extract_multimodal_with_gemini(
         "thinking_level": "low",
     }
 
+    primary_model = cfg.gemini_model.strip()
+    ordered_plan = _prioritize_attempt_plan(attempt_plan)
+
     started_at = time.perf_counter()
     deadline = started_at + _GEMINI_TOTAL_BUDGET_SECONDS
     last_error: Exception | None = None
+    congested_models: set[str] = set()
+    attempts_executed = 0
 
-    for idx, (api_key, model_name) in enumerate(attempt_plan):
+    for idx, (api_key, model_name) in enumerate(ordered_plan):
+        if model_name in congested_models:
+            continue
+
         remaining = deadline - time.perf_counter()
-        if remaining <= 1.0:
-            last_error = TimeoutError("Batas waktu ekstraksi AI terlampaui.")
+        if remaining <= 1.2:
+            if last_error is None:
+                last_error = TimeoutError("Batas waktu ekstraksi AI terlampaui.")
             break
 
-        attempt_timeout = min(_GEMINI_PER_ATTEMPT_TIMEOUT_SECONDS, remaining)
+        per_model_cap = (
+            _GEMINI_PRIMARY_TIMEOUT_SECONDS
+            if model_name == primary_model
+            else _GEMINI_FALLBACK_TIMEOUT_SECONDS
+        )
+        attempt_timeout = min(per_model_cap, remaining)
         client = _get_gemini_client(api_key)
+        attempts_executed += 1
         try:
             interaction = client.interactions.create(
                 model=model_name,
@@ -386,18 +470,28 @@ def extract_multimodal_with_gemini(
             )
         except Exception as exc:
             last_error = exc
-            has_next = idx + 1 < len(attempt_plan)
-            if has_next and _is_retryable_gemini_error(exc) and (deadline - time.perf_counter()) > 2.0:
+            if _is_retryable_gemini_error(exc):
+                _mark_pair_cooldown(api_key, model_name)
+                if _is_model_congestion_error(exc):
+                    # Skip remaining keys on the same slow/overloaded model and jump straight to fast fallback.
+                    congested_models.add(model_name)
+
+            has_next = any(m not in congested_models for _, m in ordered_plan[idx + 1 :])
+            if has_next and _is_retryable_gemini_error(exc) and (deadline - time.perf_counter()) > 1.5:
                 logger.warning(
                     "Gemini call failed with retryable error on model=%s (attempt %d/%d); rotating fallback.",
                     model_name,
-                    idx + 1,
-                    len(attempt_plan),
+                    attempts_executed,
+                    len(ordered_plan),
                 )
                 continue
             break
 
-    logger.error("Gemini extraction failed after %d attempt(s): %s", len(attempt_plan), type(last_error).__name__)
+    logger.error(
+        "Gemini extraction failed after %d attempt(s): %s",
+        attempts_executed or len(ordered_plan),
+        type(last_error).__name__,
+    )
     if isinstance(last_error, (httpx.TimeoutException, TimeoutError)):
         raise HTTPException(
             status_code=status.HTTP_504_GATEWAY_TIMEOUT,

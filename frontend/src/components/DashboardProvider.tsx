@@ -226,7 +226,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
               ? `Mencocokkan tarif ${targetShop}...`
               : `Membaca nota & mengecek tagihan ${targetShop}...`,
         });
-      }, 900);
+      }, 800);
 
       const t2 = window.setTimeout(() => {
         setExtracting({
@@ -238,14 +238,14 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       const t3 = window.setTimeout(() => {
         setExtracting({
           mode,
-          stepLabel: "Server AI sedang antre, menunggu respons...",
+          stepLabel: "Mengalihkan ke jalur AI cepat...",
         });
-      }, 8000);
+      }, 9500);
 
       const tTimeout = window.setTimeout(() => {
         extractTimedOutRef.current = true;
         extractAbortRef.current?.abort();
-      }, 45_000);
+      }, 19_500);
 
       progressTimersRef.current = [t1, t2, t3, tTimeout];
     },
@@ -272,7 +272,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         if (err instanceof DOMException && err.name === "AbortError") {
           if (extractTimedOutRef.current) {
             setCaptureError(
-              "Proses pembacaan AI terlalu lama (>45 detik). Server AI mungkin sedang sibuk, silakan coba lagi.",
+              "Proses pembacaan suara melewati batas 20 detik. Silakan coba rekam ulang.",
             );
           }
           return;
@@ -322,7 +322,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         if (err instanceof DOMException && err.name === "AbortError") {
           if (extractTimedOutRef.current) {
             setCaptureError(
-              "Proses pembacaan foto terlalu lama (>45 detik). Server AI mungkin sedang sibuk, silakan coba lagi.",
+              "Proses pembacaan foto melewati batas 20 detik. Silakan coba foto ulang.",
             );
           }
           return;

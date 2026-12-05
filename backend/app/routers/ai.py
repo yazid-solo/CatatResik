@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import mimetypes
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Literal
 
@@ -71,7 +73,28 @@ def _resolve_source_type(is_audio: bool, doc_type: str) -> SourceType:
     return "FOTO_NOTA"
 
 
+_CATALOG_CACHE_TTL_SECONDS = 60.0
+_CATALOG_CACHE_MAX_SHOPS = 128
+_catalog_cache_lock = threading.Lock()
+_catalog_cache: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+
+
+def invalidate_catalog_cache(shop_id: str | None = None) -> None:
+    """Invalidate cached active price catalog whenever prices are created, updated, or deleted."""
+    with _catalog_cache_lock:
+        if shop_id is None:
+            _catalog_cache.clear()
+        else:
+            _catalog_cache.pop(shop_id, None)
+
+
 def _load_active_catalog(shop_ctx: ShopContext) -> list[dict[str, Any]]:
+    now_mono = time.monotonic()
+    with _catalog_cache_lock:
+        cached = _catalog_cache.get(shop_ctx.shop_id)
+        if cached is not None and cached[0] > now_mono:
+            return [dict(item) for item in cached[1]]
+
     try:
         prices_res = (
             shop_ctx.db.table("service_prices")
@@ -83,12 +106,19 @@ def _load_active_catalog(shop_ctx: ShopContext) -> list[dict[str, Any]]:
             .eq("is_active", True)
             .execute()
         )
-        return prices_res.data or []
+        rows = prices_res.data or []
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Gagal memuat katalog harga aktif toko.",
         ) from exc
+
+    with _catalog_cache_lock:
+        if len(_catalog_cache) >= _CATALOG_CACHE_MAX_SHOPS:
+            oldest_key = min(_catalog_cache.items(), key=lambda item: item[1][0])[0]
+            _catalog_cache.pop(oldest_key, None)
+        _catalog_cache[shop_ctx.shop_id] = (time.monotonic() + _CATALOG_CACHE_TTL_SECONDS, [dict(r) for r in rows])
+    return rows
 
 
 def _load_recent_unpaid(shop_ctx: ShopContext) -> list[dict[str, Any]]:

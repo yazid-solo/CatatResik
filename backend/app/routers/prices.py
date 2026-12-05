@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import ValidationError
 
 from app.core.auth import ShopContext, get_current_shop
+from app.routers.ai import invalidate_catalog_cache
 from app.schemas.shop import (
     ServicePriceBase,
     ServicePriceCreate,
@@ -95,6 +96,7 @@ def create_price(
             detail="Database tidak mengembalikan data layanan yang dibuat.",
         )
 
+    invalidate_catalog_cache(shop_ctx.shop_id)
     return ServicePriceResponse.model_validate(res.data[0])
 
 
@@ -181,6 +183,7 @@ def update_price(
             detail="Layanan tidak ditemukan.",
         )
 
+    invalidate_catalog_cache(shop_ctx.shop_id)
     return ServicePriceResponse.model_validate(updated_res.data[0])
 
 
@@ -215,5 +218,6 @@ def delete_price(
             detail="Layanan tidak ditemukan.",
         )
 
+    invalidate_catalog_cache(shop_ctx.shop_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
