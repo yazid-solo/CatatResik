@@ -96,7 +96,9 @@ def sanitize_wa_number(raw: str | None) -> str | None:
 
     digits = re.sub(r"\D+", "", stripped)
     if not digits:
-        return None
+        raise ValueError(
+            "Nomor WhatsApp tidak valid. Gunakan format Indonesia (0812... atau 62812...)."
+        )
 
     if digits.startswith("0"):
         digits = f"62{digits[1:]}"

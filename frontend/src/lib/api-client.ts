@@ -31,6 +31,7 @@ import type {
   SignedUrlResponse,
   StorageUploadResponse,
   Transaction,
+  TransactionContactUpdateRequest,
   TransactionCreateRequest,
   TransactionListResponse,
   TransactionPayRequest,
@@ -425,6 +426,8 @@ export interface ListTransactionsParams {
   type?: TransactionType;
   stale_unpicked_days?: number;
   date_wib?: string;
+  search?: string;
+  has_proof?: boolean;
   limit?: number;
   offset?: number;
 }
@@ -441,6 +444,8 @@ export function listTransactions(
     query.set("stale_unpicked_days", String(params.stale_unpicked_days));
   }
   if (params.date_wib) query.set("date_wib", params.date_wib);
+  if (params.search?.trim()) query.set("search", params.search.trim());
+  if (params.has_proof !== undefined) query.set("has_proof", String(params.has_proof));
   if (params.limit !== undefined) query.set("limit", String(params.limit));
   if (params.offset !== undefined) query.set("offset", String(params.offset));
 
@@ -498,6 +503,19 @@ export function updateLaundryStatus(
 ): Promise<Transaction> {
   return apiRequest<Transaction>(
     `/api/v1/transactions/${encodeURIComponent(transactionId)}/status`,
+    {
+      method: "PATCH",
+      json: payload,
+    },
+  );
+}
+
+export function updateTransactionContact(
+  transactionId: string,
+  payload: TransactionContactUpdateRequest,
+): Promise<Transaction> {
+  return apiRequest<Transaction>(
+    `/api/v1/transactions/${encodeURIComponent(transactionId)}/contact`,
     {
       method: "PATCH",
       json: payload,

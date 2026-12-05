@@ -20,6 +20,7 @@ from app.core.utils import (
     SIGNED_URL_EXPIRES_IN_SECONDS,
     WIB,
     build_storage_object_path,
+    escape_postgrest_like,
     format_receipt_code,
     normalize_mime_type,
     normalize_receipt_code,
@@ -33,6 +34,7 @@ from app.schemas.transactions import (
     ProofKind,
     SignedUrlResponse,
     StorageUploadResponse,
+    TransactionContactUpdateRequest,
     TransactionCreateRequest,
     TransactionListResponse,
     TransactionPayRequest,
@@ -182,10 +184,44 @@ def _is_duplicate_receipt_code_error(exc: Exception) -> bool:
     return "23505" in text or "transactions_shop_receipt_code_key" in text or "duplicate key" in text
 
 
+def _build_search_or_clause(raw_search: str | None) -> str | None:
+    """Build a PostgREST-safe OR search filter matching customer, receipt code, WA, notes, or transcript."""
+    if not raw_search:
+        return None
+    # Strip control chars and PostgREST logical/quoting metacharacters to prevent filter injection.
+    cleaned = re.sub(r"[\x00-\x1f\x7f,()*\"'\\]", " ", raw_search).strip()
+    cleaned = " ".join(cleaned.split())
+    if not cleaned:
+        return None
+
+    escaped = escape_postgrest_like(cleaned)[:80]
+    clauses = [
+        f"customer_name.ilike.*{escaped}*",
+        f"receipt_code.ilike.*{escaped}*",
+        f"notes.ilike.*{escaped}*",
+        f"ai_transcript.ilike.*{escaped}*",
+    ]
+    digits = re.sub(r"\D+", "", cleaned)
+    if len(digits) >= 4:
+        wa_fragment = digits[1:] if digits.startswith("0") else digits
+        clauses.append(f"customer_wa.ilike.*{wa_fragment[:15]}*")
+    return ",".join(clauses)
+
+
+def _apply_or_groups(query: Any, or_groups: list[str]) -> Any:
+    """Apply one or multiple OR condition groups combined cleanly with AND in PostgREST."""
+    if not or_groups:
+        return query
+    if len(or_groups) == 1:
+        return query.or_(or_groups[0])
+    combined = f"and({','.join(f'or({group})' for group in or_groups)})"
+    return query.or_(combined)
+
+
 @router.get(
     "",
     response_model=TransactionListResponse,
-    summary="Ambil daftar transaksi dengan filter independen termasuk stale_unpicked_days",
+    summary="Ambil daftar transaksi dengan filter independen, pencarian, dan filter bukti foto",
 )
 def list_transactions(
     payment_status: PaymentStatus | None = Query(default=None),
@@ -201,15 +237,23 @@ def list_transactions(
         default=None,
         description="Opsional: filter transaksi yang dibuat pada tanggal WIB tertentu (YYYY-MM-DD)",
     ),
+    search: str | None = Query(
+        default=None,
+        max_length=100,
+        description="Cari nama pelanggan, kode nota (#CR-001), nomor WA, catatan, atau transkrip",
+    ),
+    has_proof: bool | None = Query(
+        default=None,
+        description="True untuk hanya menampilkan transaksi yang memiliki foto nota/struk atau bukti bayar tersimpan",
+    ),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     shop_ctx: ShopContext = Depends(get_current_shop),
 ) -> TransactionListResponse:
     """List transactions for the authenticated shop under RLS.
 
-    When `stale_unpicked_days` is provided (e.g. `3`), the database query itself filters
-    `laundry_status = 'SELESAI'` and `COALESCE(completed_at, created_at) < now() - N days`
-    BEFORE pagination so overdue unpicked laundry is never truncated by `limit=50`.
+    Supports independent filters (`stale_unpicked_days`, `search`, `has_proof`, `date_wib`)
+    evaluated directly at PostgreSQL level BEFORE pagination.
     """
     now_dt = now_utc()
 
@@ -224,15 +268,29 @@ def list_transactions(
             query = query.eq("type", type)
         if payment_status is not None:
             query = query.eq("payment_status", payment_status)
+
+        or_groups: list[str] = []
         if stale_unpicked_days is not None:
             cutoff_iso = (now_dt - timedelta(days=stale_unpicked_days)).strftime(
                 "%Y-%m-%dT%H:%M:%SZ"
             )
-            query = query.eq("laundry_status", "SELESAI").or_(
+            query = query.eq("laundry_status", "SELESAI")
+            or_groups.append(
                 f"completed_at.lt.{cutoff_iso},and(completed_at.is.null,created_at.lt.{cutoff_iso})"
             )
         elif laundry_status is not None:
             query = query.eq("laundry_status", laundry_status)
+
+        if has_proof is True:
+            or_groups.append("receipt_image_path.not.is.null,payment_proof_path.not.is.null")
+        elif has_proof is False:
+            query = query.is_("receipt_image_path", "null").is_("payment_proof_path", "null")
+
+        search_clause = _build_search_or_clause(search)
+        if search_clause:
+            or_groups.append(search_clause)
+
+        query = _apply_or_groups(query, or_groups)
 
         if date_wib is not None:
             start_wib = datetime.combine(date_wib, time.min, tzinfo=WIB).astimezone(now_dt.tzinfo)
@@ -246,6 +304,7 @@ def list_transactions(
 
         response = query.range(offset, offset + limit - 1).execute()
     except Exception as exc:
+        logger.warning("Failed listing transactions shop=%s: %s", shop_ctx.shop_id, type(exc).__name__)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Gagal mengambil daftar transaksi dari database.",
@@ -273,6 +332,12 @@ def _upload_standalone_proof_sync(
         )
         signed = bucket.create_signed_url(object_path, SIGNED_URL_EXPIRES_IN_SECONDS)
     except Exception as exc:
+        logger.warning(
+            "Standalone proof upload failed shop=%s kind=%s: %s",
+            shop_ctx.shop_id,
+            kind,
+            type(exc).__name__,
+        )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Gagal mengunggah bukti foto ke Private Storage.",
@@ -585,6 +650,70 @@ def update_laundry_status(
     return _enrich_transaction(updated_res.data[0], now_dt)
 
 
+@router.patch(
+    "/{transaction_id}/contact",
+    response_model=TransactionResponse,
+    summary="Tambahkan, ubah, atau kosongkan nomor WhatsApp pelanggan pada transaksi PEMASUKAN",
+)
+def update_transaction_contact(
+    transaction_id: UUID,
+    payload: TransactionContactUpdateRequest,
+    shop_ctx: ShopContext = Depends(get_current_shop),
+) -> TransactionResponse:
+    """Update customer_wa on a PEMASUKAN transaction under strict RLS."""
+    tx_id = str(transaction_id)
+    try:
+        existing_res = (
+            shop_ctx.db.table("transactions")
+            .select(_TX_SELECT_COLUMNS)
+            .eq("id", tx_id)
+            .eq("shop_id", shop_ctx.shop_id)
+            .limit(1)
+            .execute()
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Gagal membaca transaksi.",
+        ) from exc
+
+    if not (existing_res.data or []):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Transaksi tidak ditemukan.",
+        )
+
+    existing = existing_res.data[0]
+    if existing.get("type") != "PEMASUKAN":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Nomor WhatsApp pelanggan hanya berlaku untuk transaksi PEMASUKAN.",
+        )
+
+    now_dt = now_utc()
+    try:
+        updated_res = (
+            shop_ctx.db.table("transactions")
+            .update({"customer_wa": payload.customer_wa})
+            .eq("id", tx_id)
+            .eq("shop_id", shop_ctx.shop_id)
+            .execute()
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Gagal memperbarui nomor WhatsApp pelanggan.",
+        ) from exc
+
+    if not (updated_res.data or []):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Transaksi tidak ditemukan.",
+        )
+
+    return _enrich_transaction(updated_res.data[0], now_dt)
+
+
 def _upload_transaction_proof_sync(
     *,
     shop_ctx: ShopContext,
@@ -624,11 +753,29 @@ def _upload_transaction_proof_sync(
             file=content,
             file_options={"content-type": mime_type, "upsert": "true"},
         )
-        shop_ctx.db.table("transactions").update({target_column: object_path}).eq("id", tx_id).eq(
-            "shop_id", shop_ctx.shop_id
-        ).execute()
+        update_res = (
+            shop_ctx.db.table("transactions")
+            .update({target_column: object_path})
+            .eq("id", tx_id)
+            .eq("shop_id", shop_ctx.shop_id)
+            .execute()
+        )
+        if not (update_res.data or []):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Transaksi tidak ditemukan saat menyimpan path bukti foto.",
+            )
         signed = bucket.create_signed_url(object_path, SIGNED_URL_EXPIRES_IN_SECONDS)
+    except HTTPException:
+        raise
     except Exception as exc:
+        logger.warning(
+            "Transaction proof upload failed shop=%s tx=%s kind=%s: %s",
+            shop_ctx.shop_id,
+            tx_id,
+            kind,
+            type(exc).__name__,
+        )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Gagal mengunggah bukti foto transaksi ke Private Storage.",
@@ -719,6 +866,13 @@ def get_transaction_proof_signed_url(
             SIGNED_URL_EXPIRES_IN_SECONDS,
         )
     except Exception as exc:
+        logger.warning(
+            "Signed URL generation failed shop=%s tx=%s kind=%s: %s",
+            shop_ctx.shop_id,
+            tx_id,
+            kind,
+            type(exc).__name__,
+        )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Gagal membuat Signed URL dari Private Storage.",

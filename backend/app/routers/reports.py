@@ -98,7 +98,7 @@ def _fetch_period_transactions(
         .select(
             "receipt_code, type, customer_name, customer_wa, items_json, total_idr, "
             "payment_status, payment_method, laundry_status, source_type, notes, "
-            "created_at, paid_at"
+            "receipt_image_path, payment_proof_path, created_at, paid_at"
         )
         .eq("shop_id", shop_ctx.shop_id)
     )

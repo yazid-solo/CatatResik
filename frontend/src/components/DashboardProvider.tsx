@@ -16,12 +16,19 @@ import {
 import { CameraCaptureModal } from "@/components/CameraCaptureModal";
 import { ConfirmationSheet, type PendingExtraction } from "@/components/ConfirmationSheet";
 import { WhatsAppMenuModal } from "@/components/WhatsAppMenuModal";
-import { ApiError, extractMedia, getAuthMe, getReportSummary } from "@/lib/api-client";
+import {
+  ApiError,
+  extractMedia,
+  getAuthMe,
+  getReportSummary,
+  updateTransactionContact,
+  uploadTransactionProof,
+} from "@/lib/api-client";
 import { isSupabaseConfigured } from "@/lib/env";
 import { formatFileSize, formatRupiah, transactionTitle } from "@/lib/format";
 import type { CompressedImageResult } from "@/lib/media";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import type { ReportSummary, Shop, Transaction } from "@/lib/types";
+import type { ProofKind, ReportSummary, Shop, Transaction } from "@/lib/types";
 import type { WaTemplateId } from "@/lib/whatsapp";
 
 export interface ExtractingStatus {
@@ -37,6 +44,20 @@ export interface SmartToastState {
   waLabel?: string;
 }
 
+type CameraTarget =
+  | { mode: "extract" }
+  | {
+      mode: "attach_tx";
+      transaction: Transaction;
+      kind: ProofKind;
+      onAttached?: (updated: Transaction) => void;
+    }
+  | {
+      mode: "attach_draft";
+      title?: string;
+      onPicked: (photo: CompressedImageResult) => void;
+    };
+
 interface DashboardContextValue {
   shop: Shop | null;
   userEmail: string | null;
@@ -46,17 +67,28 @@ interface DashboardContextValue {
   dailySummary: ReportSummary | null;
   loadingSummary: boolean;
   refreshVersion: number;
+  lastPatchedTransaction: Transaction | null;
   extracting: ExtractingStatus | null;
   extractCooldownSeconds: number;
   captureError: string | null;
+  hasFailedPhoto: boolean;
+  attachingProofTxId: string | null;
   clearCaptureError: () => void;
+  openManualSheetWithFailedPhoto: () => void;
   triggerRefresh: () => void;
   handleAudioRecorded: (blob: Blob, filename: string) => Promise<void>;
   handlePhotoSelected: (photo: CompressedImageResult) => Promise<void>;
   openCameraModal: () => void;
+  openAttachProofCamera: (
+    tx: Transaction,
+    kind: ProofKind,
+    onAttached?: (updated: Transaction) => void,
+  ) => void;
+  openDraftProofCamera: (onPicked: (photo: CompressedImageResult) => void, title?: string) => void;
   cancelExtraction: () => void;
   setCaptureErrorMessage: (message: string) => void;
   openWhatsAppModal: (tx: Transaction, initialTemplate?: WaTemplateId) => void;
+  updateCustomerWa: (txId: string, customerWa: string | null) => Promise<Transaction>;
   showSmartToast: (toast: Omit<SmartToastState, "id">) => void;
   logout: () => Promise<void>;
 }
@@ -83,12 +115,15 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const [dailySummary, setDailySummary] = useState<ReportSummary | null>(null);
   const [loadingSummary, setLoadingSummary] = useState(true);
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [lastPatchedTransaction, setLastPatchedTransaction] = useState<Transaction | null>(null);
 
   const [extracting, setExtracting] = useState<ExtractingStatus | null>(null);
   const [extractCooldownSeconds, setExtractCooldownSeconds] = useState(0);
   const [captureError, setCaptureError] = useState<string | null>(null);
+  const [failedPhoto, setFailedPhoto] = useState<CompressedImageResult | null>(null);
+  const [attachingProofTxId, setAttachingProofTxId] = useState<string | null>(null);
   const [pendingExtraction, setPendingExtraction] = useState<PendingExtraction | null>(null);
-  const [cameraModalOpen, setCameraModalOpen] = useState(false);
+  const [cameraTarget, setCameraTarget] = useState<CameraTarget | null>(null);
 
   const [waModalTx, setWaModalTx] = useState<Transaction | null>(null);
   const [waModalTemplate, setWaModalTemplate] = useState<WaTemplateId | undefined>(undefined);
@@ -100,6 +135,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const extractAbortRef = useRef<AbortController | null>(null);
   const extractTimedOutRef = useRef(false);
   const pendingImageUrlRef = useRef<string | null>(null);
+  const failedPhotoUrlRef = useRef<string | null>(null);
 
   const clearProgressTimers = useCallback(() => {
     progressTimersRef.current.forEach((id) => window.clearTimeout(id));
@@ -113,6 +149,26 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         pendingImageUrlRef.current = null;
       }
     }
+  }, []);
+
+  const clearFailedPhoto = useCallback((revoke = true) => {
+    setFailedPhoto((prev) => {
+      if (revoke && prev?.previewUrl) {
+        URL.revokeObjectURL(prev.previewUrl);
+      }
+      if (failedPhotoUrlRef.current === prev?.previewUrl) {
+        failedPhotoUrlRef.current = null;
+      }
+      return null;
+    });
+  }, []);
+
+  const applyPatchedTransaction = useCallback((updated: Transaction) => {
+    setLastPatchedTransaction(updated);
+    setWaModalTx((curr) => (curr?.id === updated.id ? updated : curr));
+    setSmartToast((curr) =>
+      curr?.transaction?.id === updated.id ? { ...curr, transaction: updated } : curr,
+    );
   }, []);
 
   const fetchSummary = useCallback(async () => {
@@ -203,6 +259,10 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         URL.revokeObjectURL(pendingImageUrlRef.current);
         pendingImageUrlRef.current = null;
       }
+      if (failedPhotoUrlRef.current) {
+        URL.revokeObjectURL(failedPhotoUrlRef.current);
+        failedPhotoUrlRef.current = null;
+      }
     };
   }, [clearProgressTimers]);
 
@@ -260,6 +320,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       const controller = new AbortController();
       extractAbortRef.current = controller;
       setCaptureError(null);
+      clearFailedPhoto(true);
       startTransparentProgress("audio", "Mengunggah rekaman suara...");
 
       try {
@@ -294,7 +355,13 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         setExtracting(null);
       }
     },
-    [clearProgressTimers, extractCooldownSeconds, revokePendingImage, startTransparentProgress],
+    [
+      clearFailedPhoto,
+      clearProgressTimers,
+      extractCooldownSeconds,
+      revokePendingImage,
+      startTransparentProgress,
+    ],
   );
 
   const handlePhotoSelected = useCallback(
@@ -308,6 +375,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       const controller = new AbortController();
       extractAbortRef.current = controller;
       setCaptureError(null);
+      clearFailedPhoto(true);
       startTransparentProgress("photo", `Mengunggah foto (${formatFileSize(photo.bytes)})...`);
 
       try {
@@ -318,15 +386,21 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
           return { extraction: result, imageFile: photo };
         });
       } catch (err: unknown) {
-        URL.revokeObjectURL(photo.previewUrl);
         if (err instanceof DOMException && err.name === "AbortError") {
           if (extractTimedOutRef.current) {
+            failedPhotoUrlRef.current = photo.previewUrl;
+            setFailedPhoto(photo);
             setCaptureError(
-              "Proses pembacaan foto melewati batas 20 detik. Silakan coba foto ulang.",
+              "Pembacaan AI melewati batas 20 detik. Anda tetap bisa mencatat manual agar foto struk tetap tersimpan.",
             );
+          } else {
+            URL.revokeObjectURL(photo.previewUrl);
           }
           return;
         }
+        // Pertahankan foto bila AI gagal membaca agar foto struk tidak hilang dan tetap bisa disimpan manual.
+        failedPhotoUrlRef.current = photo.previewUrl;
+        setFailedPhoto(photo);
         if (err instanceof ApiError) {
           setCaptureError(err.message);
           if (err.status === 429 && err.retryAfterSeconds) {
@@ -334,7 +408,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
           }
         } else {
           setCaptureError(
-            "Gagal membaca foto nota. Pastikan tulisan terlihat jelas lalu coba lagi.",
+            "Gagal membaca foto secara otomatis. Anda tetap bisa mencatat manual dengan foto ini.",
           );
         }
       } finally {
@@ -344,19 +418,162 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         setExtracting(null);
       }
     },
-    [clearProgressTimers, extractCooldownSeconds, revokePendingImage, startTransparentProgress],
+    [
+      clearFailedPhoto,
+      clearProgressTimers,
+      extractCooldownSeconds,
+      revokePendingImage,
+      startTransparentProgress,
+    ],
   );
+
+  const openManualSheetWithFailedPhoto = useCallback(() => {
+    if (!failedPhoto) return;
+    const photo = failedPhoto;
+    clearFailedPhoto(false);
+    setCaptureError(null);
+    pendingImageUrlRef.current = photo.previewUrl;
+    setPendingExtraction((prev) => {
+      revokePendingImage(prev);
+      return {
+        imageFile: photo,
+        extraction: {
+          doc_type: "ORDER_LAUNDRY",
+          source_type: "FOTO_NOTA",
+          transcript_or_summary: "Catat manual dengan foto nota/struk terlampir",
+          customer_name: null,
+          customer_wa: null,
+          customer_wa_source: "none",
+          pricing: {
+            transaction_type: "PEMASUKAN",
+            items: [
+              {
+                matched_service_id: null,
+                service_name: "Order Laundry",
+                raw_label: "Order Laundry",
+                category: null,
+                qty: 1,
+                unit: "pcs",
+                pricing_type: "custom",
+                unit_price_idr: null,
+                subtotal_idr: null,
+                needs_price_pick: true,
+                min_price_idr: null,
+                max_price_idr: null,
+                quick_prices: [],
+                is_custom: true,
+                price_warning: "Isi rincian & nominal secara manual; foto tetap tersimpan ke database.",
+              },
+            ],
+            expense_items: [],
+            calculated_total_idr: 0,
+            has_unpriced_items: true,
+            written_total_idr: null,
+            discrepancy: null,
+            payment_status: "BELUM_BAYAR",
+            payment_method: null,
+            warnings: [
+              "Pembacaan otomatis dilewati — isi rincian manual dan foto bukti tetap tersimpan permanen di database.",
+            ],
+          },
+          qris_match: null,
+          warnings: [
+            "Pembacaan otomatis dilewati — isi rincian manual dan foto bukti tetap tersimpan permanen di database.",
+          ],
+          model_used: "manual-fallback",
+          latency_ms: 0,
+          raw_ai_json: { manual_fallback: true, reason: "extract_failed_photo_preserved" },
+        },
+      };
+    });
+  }, [clearFailedPhoto, failedPhoto, revokePendingImage]);
 
   const openCameraModal = useCallback(() => {
     if (extractingBusyRef.current || extractCooldownSeconds > 0) return;
     setCaptureError(null);
-    setCameraModalOpen(true);
+    setCameraTarget({ mode: "extract" });
   }, [extractCooldownSeconds]);
+
+  const openAttachProofCamera = useCallback(
+    (tx: Transaction, kind: ProofKind, onAttached?: (updated: Transaction) => void) => {
+      setCameraTarget({ mode: "attach_tx", transaction: tx, kind, onAttached });
+    },
+    [],
+  );
+
+  const openDraftProofCamera = useCallback(
+    (onPicked: (photo: CompressedImageResult) => void, title?: string) => {
+      setCameraTarget({ mode: "attach_draft", title, onPicked });
+    },
+    [],
+  );
+
+  const handleCameraPhotoReady = useCallback(
+    async (photo: CompressedImageResult) => {
+      const target = cameraTarget;
+      if (!target || target.mode === "extract") {
+        await handlePhotoSelected(photo);
+        return;
+      }
+
+      if (target.mode === "attach_draft") {
+        target.onPicked(photo);
+        return;
+      }
+
+      // Mode attach_tx: unggah langsung ke Private Storage & tautkan ke transaksi di database.
+      const { transaction, kind, onAttached } = target;
+      setAttachingProofTxId(transaction.id);
+      try {
+        const uploaded = await uploadTransactionProof(
+          transaction.id,
+          photo.blob,
+          photo.filename,
+          kind,
+        );
+        const updated: Transaction =
+          kind === "receipt"
+            ? { ...transaction, receipt_image_path: uploaded.path }
+            : { ...transaction, payment_proof_path: uploaded.path };
+        applyPatchedTransaction(updated);
+        onAttached?.(updated);
+
+        const kindLabel =
+          kind === "payment"
+            ? "Bukti bayar"
+            : transaction.type === "PENGELUARAN"
+              ? "Foto struk"
+              : "Foto nota";
+        showSmartToast({
+          message: `${kindLabel} tersimpan · ${transaction.receipt_code}`,
+        });
+      } catch (err: unknown) {
+        setCaptureError(
+          err instanceof ApiError
+            ? err.message
+            : "Gagal menyimpan bukti foto ke database. Silakan coba lagi.",
+        );
+      } finally {
+        URL.revokeObjectURL(photo.previewUrl);
+        setAttachingProofTxId(null);
+      }
+    },
+    [applyPatchedTransaction, cameraTarget, handlePhotoSelected, showSmartToast],
+  );
 
   const openWhatsAppModal = useCallback((tx: Transaction, initialTemplate?: WaTemplateId) => {
     setWaModalTx(tx);
     setWaModalTemplate(initialTemplate);
   }, []);
+
+  const updateCustomerWa = useCallback(
+    async (txId: string, customerWa: string | null): Promise<Transaction> => {
+      const updated = await updateTransactionContact(txId, { customer_wa: customerWa });
+      applyPatchedTransaction(updated);
+      return updated;
+    },
+    [applyPatchedTransaction],
+  );
 
   const handleCloseSheet = useCallback(() => {
     setPendingExtraction((prev) => {
@@ -369,7 +586,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     (mode: "audio" | "photo") => {
       handleCloseSheet();
       if (mode === "photo") {
-        setCameraModalOpen(true);
+        setCameraTarget({ mode: "extract" });
         return;
       }
       showSmartToast({
@@ -385,20 +602,22 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       triggerRefresh();
 
       const label = transactionTitle(transaction);
+      const hasPhoto = Boolean(transaction.receipt_image_path || transaction.payment_proof_path);
+      const photoSuffix = hasPhoto ? " · foto tersimpan" : "";
       if (mode === "settled") {
         showSmartToast({
-          message: `Lunas · ${transaction.receipt_code} ${label} ${formatRupiah(transaction.total_idr)}`,
+          message: `Lunas · ${transaction.receipt_code} ${label} ${formatRupiah(transaction.total_idr)}${photoSuffix}`,
           transaction,
           waTemplate: "nota",
           waLabel: "Kirim Nota WA",
         });
       } else if (transaction.type === "PENGELUARAN") {
         showSmartToast({
-          message: `Tersimpan · ${label} -${formatRupiah(transaction.total_idr)}`,
+          message: `Tersimpan · ${label} -${formatRupiah(transaction.total_idr)}${photoSuffix}`,
         });
       } else {
         showSmartToast({
-          message: `Tersimpan · ${label} ${formatRupiah(transaction.total_idr)}`,
+          message: `Tersimpan · ${label} ${formatRupiah(transaction.total_idr)}${photoSuffix}`,
           transaction,
           waTemplate: "nota",
           waLabel: "Kirim Nota WA",
@@ -410,10 +629,11 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 
   const clearCaptureError = useCallback(() => {
     setCaptureError(null);
-  }, []);
+    clearFailedPhoto(true);
+  }, [clearFailedPhoto]);
 
   const closeCameraModal = useCallback(() => {
-    setCameraModalOpen(false);
+    setCameraTarget(null);
   }, []);
 
   const closeWaModal = useCallback(() => {
@@ -438,17 +658,24 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       dailySummary,
       loadingSummary,
       refreshVersion,
+      lastPatchedTransaction,
       extracting,
       extractCooldownSeconds,
       captureError,
+      hasFailedPhoto: Boolean(failedPhoto),
+      attachingProofTxId,
       clearCaptureError,
+      openManualSheetWithFailedPhoto,
       triggerRefresh,
       handleAudioRecorded,
       handlePhotoSelected,
       openCameraModal,
+      openAttachProofCamera,
+      openDraftProofCamera,
       cancelExtraction,
       setCaptureErrorMessage: setCaptureError,
       openWhatsAppModal,
+      updateCustomerWa,
       showSmartToast,
       logout,
     }),
@@ -461,33 +688,65 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       dailySummary,
       loadingSummary,
       refreshVersion,
+      lastPatchedTransaction,
       extracting,
       extractCooldownSeconds,
       captureError,
+      failedPhoto,
+      attachingProofTxId,
       clearCaptureError,
+      openManualSheetWithFailedPhoto,
       triggerRefresh,
       handleAudioRecorded,
       handlePhotoSelected,
       openCameraModal,
+      openAttachProofCamera,
+      openDraftProofCamera,
       cancelExtraction,
       openWhatsAppModal,
+      updateCustomerWa,
       showSmartToast,
       logout,
     ],
   );
 
+  const cameraModalProps = useMemo(() => {
+    if (!cameraTarget || cameraTarget.mode === "extract") {
+      return {
+        title: "Kamera CatatResik",
+        subtitle: "Arahkan kamera ke nota kertas, struk belanja, atau bukti QRIS",
+        confirmLabel: "Gunakan Foto",
+        capturedHint: "siap dibaca & disimpan ke database",
+      };
+    }
+    if (cameraTarget.mode === "attach_draft") {
+      return {
+        title: cameraTarget.title || "Lampirkan Foto Nota / Struk",
+        subtitle: "Foto akan disimpan permanen di database bersama transaksi ini",
+        confirmLabel: "Lampirkan Foto",
+        capturedHint: "siap dilampirkan ke transaksi",
+      };
+    }
+    const { transaction, kind } = cameraTarget;
+    const isPayment = kind === "payment";
+    const docLabel = isPayment
+      ? "Bukti Bayar"
+      : transaction.type === "PENGELUARAN"
+        ? "Foto Struk"
+        : "Foto Nota";
+    return {
+      title: `${docLabel} ${transaction.receipt_code}`,
+      subtitle: isPayment
+        ? "Foto bukti QRIS atau transfer — tersimpan terpisah tanpa menimpa foto nota"
+        : "Foto nota atau struk — tersimpan permanen di arsip transaksi ini",
+      confirmLabel: "Simpan Foto",
+      capturedHint: `siap disimpan ke ${transaction.receipt_code}`,
+    };
+  }, [cameraTarget]);
+
   return (
     <DashboardContext.Provider value={value}>
       {children}
-
-      {/* Modal Kamera Langsung (hanya di-mount saat dibuka agar tidak membebani render) */}
-      {cameraModalOpen && (
-        <CameraCaptureModal
-          open
-          onClose={closeCameraModal}
-          onPhotoReady={handlePhotoSelected}
-        />
-      )}
 
       {/* Bottom Sheet Konfirmasi 1-Tap (hanya di-mount saat ada hasil ekstraksi) */}
       {pendingExtraction && (
@@ -498,6 +757,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
           onRetryInput={handleRetryInput}
           onSaved={handleTransactionSaved}
           onConflictRefresh={triggerRefresh}
+          onRequestAttachPhoto={openDraftProofCamera}
         />
       )}
 
@@ -508,7 +768,21 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
           transaction={waModalTx}
           shopName={shop?.shop_name || "Laundry"}
           initialTemplate={waModalTemplate}
+          onSaveContact={updateCustomerWa}
           onClose={closeWaModal}
+        />
+      )}
+
+      {/* Modal Kamera Langsung di lapisan paling atas agar bisa dibuka dari atas modal lain */}
+      {cameraTarget && (
+        <CameraCaptureModal
+          open
+          title={cameraModalProps.title}
+          subtitle={cameraModalProps.subtitle}
+          confirmLabel={cameraModalProps.confirmLabel}
+          capturedHint={cameraModalProps.capturedHint}
+          onClose={closeCameraModal}
+          onPhotoReady={handleCameraPhotoReady}
         />
       )}
 

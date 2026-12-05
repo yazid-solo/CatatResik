@@ -154,6 +154,10 @@ export interface TransactionStatusUpdateRequest {
   laundry_status: LaundryStatus;
 }
 
+export interface TransactionContactUpdateRequest {
+  customer_wa: string | null;
+}
+
 /** Bentuk baris `items_json` yang disimpan Backend setelah dihitung ulang. */
 export interface StoredLineItem {
   service_id?: string | null;

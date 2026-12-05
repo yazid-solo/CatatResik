@@ -152,6 +152,17 @@ class TransactionStatusUpdateRequest(BaseModel):
     laundry_status: LaundryStatus
 
 
+class TransactionContactUpdateRequest(BaseModel):
+    """Payload for PATCH /api/v1/transactions/{id}/contact (add, change, or clear customer WA)."""
+
+    customer_wa: str | None = Field(..., max_length=32)
+
+    @field_validator("customer_wa")
+    @classmethod
+    def _clean_customer_wa(cls, value: str | None) -> str | None:
+        return sanitize_wa_number(value)
+
+
 class TransactionResponse(BaseModel):
     """Serialized transaction record returned to Frontend."""
 

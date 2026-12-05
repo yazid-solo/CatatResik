@@ -96,6 +96,8 @@ def test_generate_report_xlsx_is_valid_ooxml_with_two_sheets_and_safe_cells() ->
             "laundry_status": "SELESAI",
             "source_type": "SUARA",
             "notes": "Catatan\x00aman & <bersih>",
+            "receipt_image_path": "53f7014c-0edd-449e-89f3-d71b9dd28050/tx1_receipt.jpg",
+            "payment_proof_path": "53f7014c-0edd-449e-89f3-d71b9dd28050/tx1_payment.jpg",
             "created_at": "2026-11-15T07:10:00Z",
             "paid_at": "2026-11-15T08:00:00Z",
         }
@@ -131,6 +133,7 @@ def test_generate_report_xlsx_is_valid_ooxml_with_two_sheets_and_safe_cells() ->
         # Formula injection payload must be escaped with leading apostrophe
         assert "'=HYPERLINK(" in sheet2_xml
         assert "3,5 kg One day (R1); 1 pcs Bed Cover" in sheet2_xml
+        assert "Foto Nota + Bukti Bayar" in sheet2_xml
 
 
 def test_build_export_filename_for_all_periods() -> None:

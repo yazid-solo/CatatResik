@@ -2,6 +2,7 @@
 
 import {
   AlertTriangle,
+  Camera,
   CheckCircle2,
   Loader2,
   Plus,
@@ -10,14 +11,13 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   ApiError,
   createTransaction,
   payTransaction,
   uploadStandaloneProof,
-  uploadTransactionProof,
 } from "@/lib/api-client";
 import {
   formatDateTimeWIB,
@@ -40,6 +40,7 @@ import type {
   AIExtractResponse,
   PaymentMethod,
   PaymentStatus,
+  ProofKind,
   QrisMatchCandidate,
   Transaction,
   TransactionLineItem,
@@ -84,6 +85,7 @@ interface ConfirmationSheetProps {
   onRetryInput: (mode: "audio" | "photo") => void;
   onSaved: (transaction: Transaction, mode: "created" | "settled") => void;
   onConflictRefresh?: () => void;
+  onRequestAttachPhoto?: (onPicked: (photo: CompressedImageResult) => void, title?: string) => void;
 }
 
 const PAYMENT_METHODS: PaymentMethod[] = ["TUNAI", "QRIS", "TRANSFER"];
@@ -107,6 +109,7 @@ export function ConfirmationSheet({
   onRetryInput,
   onSaved,
   onConflictRefresh,
+  onRequestAttachPhoto,
 }: ConfirmationSheetProps) {
   const [txType, setTxType] = useState<TransactionType>("PEMASUKAN");
   const [customerName, setCustomerName] = useState("");
@@ -117,6 +120,12 @@ export function ConfirmationSheet({
   const [orderRows, setOrderRows] = useState<EditableOrderRow[]>([]);
   const [expenseRows, setExpenseRows] = useState<EditableExpenseRow[]>([]);
   const [wasEdited, setWasEdited] = useState(false);
+
+  // Foto bukti yang akan ikut disimpan permanen ke database (awal dari pending.imageFile atau dilampirkan manual)
+  const [attachedPhoto, setAttachedPhoto] = useState<CompressedImageResult | null>(null);
+  const [zoomPhoto, setZoomPhoto] = useState(false);
+  const ownedPhotoUrlRef = useRef<string | null>(null);
+  const uploadedProofCacheRef = useRef<{ blob: Blob; kind: ProofKind; path: string } | null>(null);
 
   // Smart QRIS Auto-Matcher state
   const [qrisMode, setQrisMode] = useState<"settle" | "new">("new");
@@ -148,6 +157,13 @@ export function ConfirmationSheet({
     setSaving(false);
     setSavingLabel(null);
     setInjectionReviewed(false);
+    if (ownedPhotoUrlRef.current) {
+      URL.revokeObjectURL(ownedPhotoUrlRef.current);
+      ownedPhotoUrlRef.current = null;
+    }
+    uploadedProofCacheRef.current = null;
+    setAttachedPhoto(pending.imageFile);
+    setZoomPhoto(false);
 
     const mappedOrders: EditableOrderRow[] = pricing.items.map((item, idx) => ({
       localId: makeLocalId("ord", idx),
@@ -221,13 +237,28 @@ export function ConfirmationSheet({
   }, [pending]);
 
   useEffect(() => {
+    return () => {
+      if (ownedPhotoUrlRef.current) {
+        URL.revokeObjectURL(ownedPhotoUrlRef.current);
+        ownedPhotoUrlRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     if (!pending) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !saving) onClose();
+      if (e.key === "Escape" && !saving) {
+        if (zoomPhoto) {
+          setZoomPhoto(false);
+          return;
+        }
+        onClose();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [pending, saving, onClose]);
+  }, [pending, saving, zoomPhoto, onClose]);
 
   const candidates: QrisMatchCandidate[] = useMemo(() => {
     const qm = pending?.extraction.qris_match;
@@ -279,10 +310,43 @@ export function ConfirmationSheet({
 
   if (!pending) return null;
 
-  const { extraction, imageFile } = pending;
+  const { extraction } = pending;
   const isAudioSource = extraction.source_type === "SUARA";
   const hasQrisCandidates = extraction.doc_type === "BUKTI_BAYAR" && candidates.length > 0;
   const needsInjectionAck = promptInjectionFlagged && !injectionReviewed;
+  const resolvedNewProofKind: ProofKind =
+    txType === "PEMASUKAN" && extraction.doc_type === "BUKTI_BAYAR" ? "payment" : "receipt";
+  const resolvedProofLabel =
+    hasQrisCandidates && qrisMode === "settle"
+      ? "Bukti Bayar"
+      : resolvedNewProofKind === "payment"
+        ? "Bukti Bayar"
+        : txType === "PENGELUARAN"
+          ? "Foto Struk Belanja"
+          : "Foto Nota";
+
+  const handleAttachOrReplacePhoto = () => {
+    if (!onRequestAttachPhoto || saving) return;
+    onRequestAttachPhoto((picked) => {
+      if (ownedPhotoUrlRef.current) {
+        URL.revokeObjectURL(ownedPhotoUrlRef.current);
+      }
+      ownedPhotoUrlRef.current = picked.previewUrl;
+      uploadedProofCacheRef.current = null;
+      setAttachedPhoto(picked);
+      setWasEdited(true);
+    }, `Lampirkan ${resolvedProofLabel}`);
+  };
+
+  const ensureProofUploaded = async (photo: CompressedImageResult, kind: ProofKind): Promise<string> => {
+    const cached = uploadedProofCacheRef.current;
+    if (cached && cached.blob === photo.blob && cached.kind === kind) {
+      return cached.path;
+    }
+    const uploaded = await uploadStandaloneProof(photo.blob, photo.filename, kind);
+    uploadedProofCacheRef.current = { blob: photo.blob, kind, path: uploaded.path };
+    return uploaded.path;
+  };
 
   /* ------------------------------ Mutasi Item ------------------------------ */
 
@@ -409,15 +473,9 @@ export function ConfirmationSheet({
     setSaving(true);
     try {
       let paymentProofPath: string | null = null;
-      if (imageFile) {
-        setSavingLabel("Mengunggah bukti bayar...");
-        const uploaded = await uploadTransactionProof(
-          activeCandidate.transaction_id,
-          imageFile.blob,
-          imageFile.filename,
-          "payment",
-        );
-        paymentProofPath = uploaded.path;
+      if (attachedPhoto) {
+        setSavingLabel("Menyimpan bukti bayar ke database...");
+        paymentProofPath = await ensureProofUploaded(attachedPhoto, "payment");
       }
 
       setSavingLabel("Melunasi tagihan...");
@@ -534,20 +592,18 @@ export function ConfirmationSheet({
       let receiptImagePath: string | null = null;
       let paymentProofPath: string | null = null;
 
-      if (imageFile) {
-        const proofKind = extraction.doc_type === "BUKTI_BAYAR" ? "payment" : "receipt";
+      if (attachedPhoto) {
+        const proofKind = resolvedNewProofKind;
         setSavingLabel(
-          proofKind === "payment" ? "Mengunggah bukti bayar..." : "Mengunggah foto nota...",
+          proofKind === "payment"
+            ? "Menyimpan bukti bayar ke database..."
+            : "Menyimpan foto nota ke database...",
         );
-        const uploaded = await uploadStandaloneProof(
-          imageFile.blob,
-          imageFile.filename,
-          proofKind,
-        );
+        const uploadedPath = await ensureProofUploaded(attachedPhoto, proofKind);
         if (proofKind === "payment") {
-          paymentProofPath = uploaded.path;
+          paymentProofPath = uploadedPath;
         } else {
-          receiptImagePath = uploaded.path;
+          receiptImagePath = uploadedPath;
         }
       }
 
@@ -651,22 +707,72 @@ export function ConfirmationSheet({
           data-lenis-prevent
           className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5"
         >
-          {/* Pratinjau mini foto yang diunggah */}
-          {imageFile && (
-            <div className="flex items-center gap-3 rounded-[12px] border border-[#E5E7E2] bg-[#F7F8F6] p-2.5">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={imageFile.previewUrl}
-                alt="Pratinjau foto terunggah"
-                className="h-14 w-14 shrink-0 rounded-[8px] border border-[#E5E7E2] object-cover"
-              />
-              <div className="min-w-0 text-xs">
-                <p className="truncate font-semibold text-[#111827]">{imageFile.filename}</p>
-                <p className="num-tabular text-[#525B65]">
-                  Terkompresi otomatis · {Math.max(1, Math.round(imageFile.bytes / 1024))} KB
-                </p>
+          {/* Pratinjau mini foto yang akan disimpan ke database, atau tombol lampirkan foto untuk input suara */}
+          {attachedPhoto ? (
+            <div className="space-y-2 rounded-[12px] border border-[#0F766E]/25 bg-[#F0FDFA]/70 p-2.5">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setZoomPhoto((prev) => !prev)}
+                  aria-label="Perbesar pratinjau foto"
+                  className="shrink-0 overflow-hidden rounded-[8px] border border-[#E5E7E2] bg-[#FFFFFF]"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={attachedPhoto.previewUrl}
+                    alt="Pratinjau foto terunggah"
+                    className="h-14 w-14 object-cover"
+                  />
+                </button>
+                <div className="min-w-0 flex-1 text-xs">
+                  <p className="inline-flex items-center gap-1 font-semibold text-[#0F766E]">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">Akan tersimpan sebagai {resolvedProofLabel}</span>
+                  </p>
+                  <p className="num-tabular mt-0.5 truncate text-[11px] text-[#525B65]">
+                    {attachedPhoto.filename} · {Math.max(1, Math.round(attachedPhoto.bytes / 1024))} KB
+                  </p>
+                </div>
+                {onRequestAttachPhoto && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={handleAttachOrReplacePhoto}
+                    className="press-feedback inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-[8px] border border-[#E5E7E2] bg-[#FFFFFF] px-2.5 text-[11px] font-semibold text-[#111827] hover:border-[#0F766E]/40 hover:text-[#0F766E] disabled:opacity-50"
+                  >
+                    <Camera className="h-3.5 w-3.5 text-[#0F766E]" />
+                    Ganti
+                  </button>
+                )}
               </div>
+              {zoomPhoto && (
+                <div className="overflow-hidden rounded-[10px] border border-[#E5E7E2] bg-[#111827]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={attachedPhoto.previewUrl}
+                    alt="Pratinjau penuh foto nota"
+                    className="max-h-[45dvh] w-full object-contain"
+                  />
+                </div>
+              )}
             </div>
+          ) : (
+            onRequestAttachPhoto && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleAttachOrReplacePhoto}
+                className="press-feedback flex min-h-[46px] w-full items-center justify-between gap-2 rounded-[12px] border border-dashed border-[#0F766E]/40 bg-[#F7F8F6] px-3 py-2 text-left text-xs hover:border-[#0F766E] hover:bg-[#F0FDFA]/60 disabled:opacity-50"
+              >
+                <span className="inline-flex items-center gap-2 font-semibold text-[#111827]">
+                  <Camera className="h-4 w-4 shrink-0 text-[#0F766E]" />
+                  <span>Lampirkan {resolvedProofLabel} (opsional)</span>
+                </span>
+                <span className="shrink-0 text-[11px] font-semibold text-[#0F766E]">
+                  Simpan ke DB
+                </span>
+              </button>
+            )
           )}
 
           {/* Banner Keamanan Anti Prompt Injection (wajib verifikasi manual Human-in-the-Loop) */}

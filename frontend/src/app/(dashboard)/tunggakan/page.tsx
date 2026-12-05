@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, RefreshCw } from "lucide-react";
+import { AlertCircle, RefreshCw, Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useDashboard } from "@/components/DashboardProvider";
@@ -47,47 +47,78 @@ const FILTERS: FilterDef[] = [
 ];
 
 export default function TunggakanPage() {
-  const { shop, refreshVersion, triggerRefresh, openWhatsAppModal, showSmartToast } =
-    useDashboard();
+  const {
+    shop,
+    refreshVersion,
+    lastPatchedTransaction,
+    attachingProofTxId,
+    triggerRefresh,
+    openAttachProofCamera,
+    openWhatsAppModal,
+    updateCustomerWa,
+    showSmartToast,
+  } = useDashboard();
 
   const [activeFilter, setActiveFilter] = useState<TunggakanFilter>("unpaid");
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [items, setItems] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const loadList = useCallback(async (filter: TunggakanFilter, signal?: AbortSignal) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params =
-        filter === "unpaid"
-          ? { payment_status: "BELUM_BAYAR" as const, limit: 100 }
-          : filter === "stale_unpicked"
-            ? { stale_unpicked_days: 3, limit: 100 }
-            : { laundry_status: "DIPROSES" as const, limit: 100 };
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
 
-      const res = await listTransactions(params, signal);
-      if (signal?.aborted) return;
-      setItems(res.items);
-    } catch (err: unknown) {
-      if (signal?.aborted || (err instanceof DOMException && err.name === "AbortError")) return;
-      setError(
-        err instanceof ApiError ? err.message : "Gagal memuat daftar tunggakan & status cucian.",
-      );
-    } finally {
-      if (!signal?.aborted) {
-        setLoading(false);
+  const loadList = useCallback(
+    async (filter: TunggakanFilter, search: string, signal?: AbortSignal) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const baseParams =
+          filter === "unpaid"
+            ? { payment_status: "BELUM_BAYAR" as const, limit: 100 }
+            : filter === "stale_unpicked"
+              ? { stale_unpicked_days: 3, limit: 100 }
+              : { laundry_status: "DIPROSES" as const, limit: 100 };
+
+        const res = await listTransactions(
+          search ? { ...baseParams, search } : baseParams,
+          signal,
+        );
+        if (signal?.aborted) return;
+        setItems(res.items);
+      } catch (err: unknown) {
+        if (signal?.aborted || (err instanceof DOMException && err.name === "AbortError")) return;
+        setError(
+          err instanceof ApiError ? err.message : "Gagal memuat daftar tunggakan & status cucian.",
+        );
+      } finally {
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
       }
-    }
-  }, []);
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!shop) return;
     const controller = new AbortController();
-    void loadList(activeFilter, controller.signal);
+    void loadList(activeFilter, debouncedSearch, controller.signal);
     return () => controller.abort();
-  }, [shop, activeFilter, loadList, refreshVersion]);
+  }, [shop, activeFilter, debouncedSearch, loadList, refreshVersion]);
+
+  useEffect(() => {
+    if (!lastPatchedTransaction) return;
+    setItems((prev) =>
+      prev.map((tx) => (tx.id === lastPatchedTransaction.id ? lastPatchedTransaction : tx)),
+    );
+  }, [lastPatchedTransaction]);
 
   const totalNominal = useMemo(
     () => items.reduce((sum, tx) => sum + tx.total_idr, 0),
@@ -190,20 +221,46 @@ export default function TunggakanPage() {
                 setActionError(null);
                 setActiveFilter(filter.id);
               }}
-              className={`press-feedback min-h-[44px] rounded-full border px-4 text-xs font-bold transition-colors ${
-                active
+              className={`press-feedback min-h-[44px] rounded-full border px-4 text-xs font-bold transition-colors ${active
                   ? isOverduePill
                     ? "border-[#B91C1C] bg-[#FEE2E2] text-[#B91C1C]"
                     : filter.id === "unpaid"
                       ? "border-[#B45309] bg-[#FEF3C7] text-[#B45309]"
                       : "border-[#0F766E] bg-[#0F766E] text-[#FFFFFF]"
                   : "border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65] hover:border-[#0F766E]/40 hover:text-[#111827]"
-              }`}
+                }`}
             >
               {filter.label}
             </button>
           );
         })}
+      </div>
+
+      {/* Pencarian pelanggan / kode nota di daftar tunggakan & status */}
+      <div className="relative">
+        <Search
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#525B65]"
+        />
+        <input
+          type="search"
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          maxLength={100}
+          placeholder="Cari nama pelanggan, #CR-001, atau no. WA..."
+          aria-label="Cari daftar tunggakan dan status cucian"
+          className="min-h-[44px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] pr-10 pl-9 text-xs text-[#111827] placeholder:text-[#525B65]/80 focus:border-[#0F766E] focus:outline-none sm:text-sm"
+        />
+        {searchInput && (
+          <button
+            type="button"
+            onClick={() => setSearchInput("")}
+            aria-label="Hapus pencarian"
+            className="absolute top-1/2 right-2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-[8px] text-[#525B65] hover:bg-[#F7F8F6] hover:text-[#111827]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
       {(error || actionError) && (
@@ -230,15 +287,18 @@ export default function TunggakanPage() {
           </p>
         </div>
       ) : (
-        <StaggerList animateKey={activeFilter} className="space-y-3">
+        <StaggerList animateKey={`${activeFilter}:${debouncedSearch}`} className="space-y-3">
           {items.map((tx) => (
             <TransactionCard
               key={tx.id}
               transaction={tx}
               shopName={shop?.shop_name || "Laundry"}
               showActions
+              attachingProof={attachingProofTxId === tx.id}
               onPay={handlePay}
               onUpdateStatus={handleStatusUpdate}
+              onUpdateContact={(target, nextWa) => updateCustomerWa(target.id, nextWa)}
+              onAttachProof={openAttachProofCamera}
               onOpenWhatsApp={openWhatsAppModal}
             />
           ))}

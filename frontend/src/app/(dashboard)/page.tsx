@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, Loader2, RefreshCw, X } from "lucide-react";
+import { AlertCircle, Camera, Loader2, RefreshCw, Search, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { useDashboard } from "@/components/DashboardProvider";
@@ -10,9 +10,12 @@ import { StaggerList } from "@/components/StaggerList";
 import { TodaySummaryCard } from "@/components/TodaySummaryCard";
 import { TransactionCard } from "@/components/TransactionCard";
 import { VoiceRecorderButton } from "@/components/VoiceRecorderButton";
-import { ApiError, listTransactions } from "@/lib/api-client";
+import { ApiError, listTransactions, type ListTransactionsParams } from "@/lib/api-client";
 import { todayWIBISO } from "@/lib/format";
 import type { Transaction } from "@/lib/types";
+
+type FeedScope = "today" | "recent" | "with_proof";
+const PAGE_SIZE = 50;
 
 export default function CatatPage() {
   const {
@@ -21,58 +24,138 @@ export default function CatatPage() {
     dailySummary,
     loadingSummary,
     refreshVersion,
+    lastPatchedTransaction,
     triggerRefresh,
     extracting,
     extractCooldownSeconds,
     captureError,
+    hasFailedPhoto,
+    attachingProofTxId,
     clearCaptureError,
+    openManualSheetWithFailedPhoto,
     handleAudioRecorded,
     openCameraModal,
+    openAttachProofCamera,
     cancelExtraction,
     setCaptureErrorMessage,
     openWhatsAppModal,
+    updateCustomerWa,
   } = useDashboard();
 
   const [mobileRecording, setMobileRecording] = useState(false);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loadingList, setLoadingList] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
-  const [scope, setScope] = useState<"today" | "recent">("today");
+  const [scope, setScope] = useState<FeedScope>("today");
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const captureDisabled = Boolean(extracting) || extractCooldownSeconds > 0;
 
-  const loadFeed = useCallback(async (currentScope: "today" | "recent", signal?: AbortSignal) => {
-    setLoadingList(true);
-    setListError(null);
-    try {
-      const res = await listTransactions(
-        currentScope === "today" ? { date_wib: todayWIBISO(), limit: 50 } : { limit: 30 },
-        signal,
-      );
-      if (signal?.aborted) return;
-      setTransactions(res.items);
-    } catch (err: unknown) {
-      if (signal?.aborted || (err instanceof DOMException && err.name === "AbortError")) return;
-      setListError(
-        err instanceof ApiError ? err.message : "Gagal memuat daftar catatan transaksi.",
-      );
-    } finally {
-      if (!signal?.aborted) {
-        setLoadingList(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  const buildQueryParams = useCallback(
+    (currentScope: FeedScope, currentSearch: string, offset: number): ListTransactionsParams => {
+      const params: ListTransactionsParams = {
+        limit: PAGE_SIZE,
+        offset,
+      };
+      if (currentSearch) {
+        // Saat admin mencari nama/kode nota, telusuri seluruh riwayat agar bukti lama selalu ditemukan.
+        params.search = currentSearch;
+        if (currentScope === "with_proof") {
+          params.has_proof = true;
+        }
+        return params;
       }
-    }
-  }, []);
+      if (currentScope === "today") {
+        params.date_wib = todayWIBISO();
+      } else if (currentScope === "with_proof") {
+        params.has_proof = true;
+      }
+      return params;
+    },
+    [],
+  );
+
+  const loadFeed = useCallback(
+    async (currentScope: FeedScope, currentSearch: string, signal?: AbortSignal) => {
+      setLoadingList(true);
+      setListError(null);
+      try {
+        const res = await listTransactions(buildQueryParams(currentScope, currentSearch, 0), signal);
+        if (signal?.aborted) return;
+        setTransactions(res.items);
+        setHasMore(res.items.length >= PAGE_SIZE);
+      } catch (err: unknown) {
+        if (signal?.aborted || (err instanceof DOMException && err.name === "AbortError")) return;
+        setListError(
+          err instanceof ApiError ? err.message : "Gagal memuat daftar catatan transaksi.",
+        );
+      } finally {
+        if (!signal?.aborted) {
+          setLoadingList(false);
+        }
+      }
+    },
+    [buildQueryParams],
+  );
 
   useEffect(() => {
     if (!shop) return;
     const controller = new AbortController();
-    void loadFeed(scope, controller.signal);
+    void loadFeed(scope, debouncedSearch, controller.signal);
     return () => controller.abort();
-  }, [shop, loadFeed, scope, refreshVersion]);
+  }, [shop, loadFeed, scope, debouncedSearch, refreshVersion]);
+
+  useEffect(() => {
+    if (!lastPatchedTransaction) return;
+    setTransactions((prev) =>
+      prev.map((tx) => (tx.id === lastPatchedTransaction.id ? lastPatchedTransaction : tx)),
+    );
+  }, [lastPatchedTransaction]);
+
+  const handleLoadMore = async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    setListError(null);
+    try {
+      const res = await listTransactions(
+        buildQueryParams(scope, debouncedSearch, transactions.length),
+      );
+      setTransactions((prev) => {
+        const seen = new Set(prev.map((item) => item.id));
+        const nextItems = res.items.filter((item) => !seen.has(item.id));
+        return [...prev, ...nextItems];
+      });
+      setHasMore(res.items.length >= PAGE_SIZE);
+    } catch (err: unknown) {
+      setListError(
+        err instanceof ApiError ? err.message : "Gagal memuat transaksi lebih lama.",
+      );
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   // triggerRefresh() sudah memperbarui dailySummary dan refreshVersion -> memicu loadFeed sekali.
   const handleManualRefresh = () => {
     triggerRefresh();
   };
+
+  const headingText = debouncedSearch
+    ? "Hasil Pencarian"
+    : scope === "today"
+      ? "Catatan Hari Ini"
+      : scope === "with_proof"
+        ? "Arsip Bukti Foto"
+        : "Semua Riwayat";
 
   return (
     <div className="space-y-4">
@@ -86,49 +169,91 @@ export default function CatatPage() {
       </div>
 
       {/* Header Daftar Transaksi */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-        <div>
-          <SplitWords
-            as="h1"
-            immediate
-            text={scope === "today" ? "Catatan Hari Ini" : "Catatan Terbaru"}
-            className="text-base font-bold tracking-tight text-[#111827] sm:text-lg"
-          />
-          <p className="num-tabular text-xs text-[#525B65]">
-            {loadingList ? "Memuat catatan..." : `${transactions.length} transaksi tercatat`}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <div className="inline-flex rounded-[10px] border border-[#E5E7E2] bg-[#FFFFFF] p-0.5">
-            <button
-              type="button"
-              onClick={() => setScope("today")}
-              className={`min-h-[36px] rounded-[8px] px-2.5 text-xs font-semibold ${
-                scope === "today" ? "bg-[#F0FDFA] text-[#0F766E]" : "text-[#525B65]"
-              }`}
-            >
-              Hari Ini
-            </button>
-            <button
-              type="button"
-              onClick={() => setScope("recent")}
-              className={`min-h-[36px] rounded-[8px] px-2.5 text-xs font-semibold ${
-                scope === "recent" ? "bg-[#F0FDFA] text-[#0F766E]" : "text-[#525B65]"
-              }`}
-            >
-              Semua Terbaru
-            </button>
+      <div className="space-y-2.5 pt-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <SplitWords
+              as="h1"
+              immediate
+              text={headingText}
+              className="text-base font-bold tracking-tight text-[#111827] sm:text-lg"
+            />
+            <p className="num-tabular text-xs text-[#525B65]">
+              {loadingList
+                ? "Memuat catatan..."
+                : debouncedSearch
+                  ? `${transactions.length} transaksi cocok untuk "${debouncedSearch}"`
+                  : scope === "with_proof"
+                    ? `${transactions.length} transaksi memiliki bukti foto tersimpan`
+                    : `${transactions.length} transaksi tercatat`}
+            </p>
           </div>
 
-          <button
-            type="button"
-            onClick={handleManualRefresh}
-            aria-label="Muat ulang daftar transaksi"
-            className="press-feedback flex h-10 w-10 items-center justify-center rounded-[10px] border border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65] hover:text-[#0F766E]"
-          >
-            <RefreshCw className={`h-4 w-4 ${loadingList ? "animate-spin" : ""}`} />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <div className="inline-flex rounded-[10px] border border-[#E5E7E2] bg-[#FFFFFF] p-0.5">
+              <button
+                type="button"
+                onClick={() => setScope("today")}
+                className={`min-h-[36px] rounded-[8px] px-2.5 text-xs font-semibold ${scope === "today" ? "bg-[#F0FDFA] text-[#0F766E]" : "text-[#525B65]"
+                  }`}
+              >
+                Hari Ini
+              </button>
+              <button
+                type="button"
+                onClick={() => setScope("recent")}
+                className={`min-h-[36px] rounded-[8px] px-2.5 text-xs font-semibold ${scope === "recent" ? "bg-[#F0FDFA] text-[#0F766E]" : "text-[#525B65]"
+                  }`}
+              >
+                Semua
+              </button>
+              <button
+                type="button"
+                onClick={() => setScope("with_proof")}
+                className={`inline-flex min-h-[36px] items-center gap-1 rounded-[8px] px-2.5 text-xs font-semibold ${scope === "with_proof" ? "bg-[#F0FDFA] text-[#0F766E]" : "text-[#525B65]"
+                  }`}
+              >
+                <Camera className="h-3.5 w-3.5" />
+                <span>Bukti Foto</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleManualRefresh}
+              aria-label="Muat ulang daftar transaksi"
+              className="press-feedback flex h-10 w-10 items-center justify-center rounded-[10px] border border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65] hover:text-[#0F766E]"
+            >
+              <RefreshCw className={`h-4 w-4 ${loadingList ? "animate-spin" : ""}`} />
+            </button>
+          </div>
+        </div>
+
+        {/* Kolom Pencarian Admin: cari pelanggan, #CR-001, no. WA, atau catatan untuk menemukan bukti foto */}
+        <div className="relative">
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#525B65]"
+          />
+          <input
+            type="search"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            maxLength={100}
+            placeholder="Cari nama pelanggan, #CR-001, no. WA, atau struk..."
+            aria-label="Cari transaksi dan arsip bukti foto"
+            className="min-h-[44px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] pr-10 pl-9 text-xs text-[#111827] placeholder:text-[#525B65]/80 focus:border-[#0F766E] focus:outline-none sm:text-sm"
+          />
+          {searchInput && (
+            <button
+              type="button"
+              onClick={() => setSearchInput("")}
+              aria-label="Hapus kata pencarian"
+              className="absolute top-1/2 right-2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-[8px] text-[#525B65] hover:bg-[#F7F8F6] hover:text-[#111827]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -156,27 +281,56 @@ export default function CatatPage() {
       ) : transactions.length === 0 ? (
         <div className="ledger-card p-5 text-center">
           <p className="text-sm font-semibold text-[#111827]">
-            {scope === "today"
-              ? "Belum ada catatan transaksi hari ini."
-              : "Belum ada transaksi tercatat."}
+            {debouncedSearch
+              ? `Tidak ditemukan transaksi untuk "${debouncedSearch}".`
+              : scope === "today"
+                ? "Belum ada catatan transaksi hari ini."
+                : scope === "with_proof"
+                  ? "Belum ada transaksi dengan bukti foto tersimpan."
+                  : "Belum ada transaksi tercatat."}
           </p>
           <p className="mt-1 text-xs leading-relaxed text-[#525B65]">
-            Tekan <strong className="text-[#0F766E]">Rekam Suara</strong> atau{" "}
-            <strong className="text-[#111827]">Foto Nota</strong> untuk mulai mencatat pesanan,
-            bukti QRIS, atau belanja bahan.
+            {debouncedSearch ? (
+              "Coba gunakan nama pelanggan, kode nota seperti #CR-001, atau 4 digit terakhir nomor WA."
+            ) : scope === "with_proof" ? (
+              "Setiap foto nota, struk belanja, atau bukti QRIS yang diambil akan otomatis tersimpan dan tampil di sini."
+            ) : (
+              <>
+                Tekan <strong className="text-[#0F766E]">Rekam Suara</strong> atau{" "}
+                <strong className="text-[#111827]">Foto Nota</strong> untuk mulai mencatat pesanan,
+                bukti QRIS, atau belanja bahan.
+              </>
+            )}
           </p>
         </div>
       ) : (
-        <StaggerList animateKey={scope} className="space-y-2.5">
-          {transactions.map((tx) => (
-            <TransactionCard
-              key={tx.id}
-              transaction={tx}
-              shopName={shop?.shop_name || "Laundry"}
-              onOpenWhatsApp={openWhatsAppModal}
-            />
-          ))}
-        </StaggerList>
+        <div className="space-y-3">
+          <StaggerList animateKey={`${scope}:${debouncedSearch}`} className="space-y-2.5">
+            {transactions.map((tx) => (
+              <TransactionCard
+                key={tx.id}
+                transaction={tx}
+                shopName={shop?.shop_name || "Laundry"}
+                attachingProof={attachingProofTxId === tx.id}
+                onUpdateContact={(target, nextWa) => updateCustomerWa(target.id, nextWa)}
+                onAttachProof={openAttachProofCamera}
+                onOpenWhatsApp={openWhatsAppModal}
+              />
+            ))}
+          </StaggerList>
+
+          {hasMore && (
+            <button
+              type="button"
+              disabled={loadingMore}
+              onClick={handleLoadMore}
+              className="press-feedback inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] px-4 text-xs font-semibold text-[#0F766E] hover:border-[#0F766E]/40 hover:bg-[#F0FDFA] disabled:opacity-55"
+            >
+              {loadingMore && <Loader2 className="h-4 w-4 animate-spin" />}
+              <span>{loadingMore ? "Memuat transaksi lama..." : "Muat Transaksi Lebih Lama"}</span>
+            </button>
+          )}
+        </div>
       )}
 
       {/* Sticky Action Dock Mobile & Tablet — tepat di atas Bottom Navigation Bar */}
@@ -206,24 +360,35 @@ export default function CatatPage() {
             </div>
           )}
 
-          {/* Error Capture Mobile */}
+          {/* Error Capture Mobile + Fallback Catat Manual agar Foto Tidak Hilang */}
           {captureError && (
             <div
               role="alert"
-              className="flex items-start justify-between gap-2 rounded-[10px] border border-[#FEE2E2] bg-[#FEE2E2]/80 px-3 py-2 text-xs text-[#B91C1C]"
+              className="space-y-2 rounded-[10px] border border-[#FEE2E2] bg-[#FEE2E2]/80 px-3 py-2 text-xs text-[#B91C1C]"
             >
-              <span className="leading-snug">
-                {captureError}
-                {extractCooldownSeconds > 0 ? ` (${extractCooldownSeconds} dtk)` : ""}
-              </span>
-              <button
-                type="button"
-                onClick={clearCaptureError}
-                aria-label="Tutup pesan error"
-                className="shrink-0 rounded p-0.5"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
+              <div className="flex items-start justify-between gap-2">
+                <span className="leading-snug">
+                  {captureError}
+                  {extractCooldownSeconds > 0 ? ` (${extractCooldownSeconds} dtk)` : ""}
+                </span>
+                <button
+                  type="button"
+                  onClick={clearCaptureError}
+                  aria-label="Tutup pesan error"
+                  className="shrink-0 rounded p-0.5"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              {hasFailedPhoto && (
+                <button
+                  type="button"
+                  onClick={openManualSheetWithFailedPhoto}
+                  className="press-feedback inline-flex min-h-[38px] w-full items-center justify-center rounded-[9px] bg-[#0F766E] px-3 text-xs font-bold text-[#FFFFFF] hover:bg-[#115E59]"
+                >
+                  Catat Manual + Simpan Foto Ini
+                </button>
+              )}
             </div>
           )}
 

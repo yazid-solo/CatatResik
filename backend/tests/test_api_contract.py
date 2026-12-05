@@ -18,7 +18,11 @@ from app.core.utils import (
 from app.main import app
 from app.schemas.ai import GeminiExtractionOutput
 from app.schemas.shop import EmailRegisterRequest, ServicePriceCreate
-from app.schemas.transactions import TransactionCreateRequest, TransactionLineItem
+from app.schemas.transactions import (
+    TransactionContactUpdateRequest,
+    TransactionCreateRequest,
+    TransactionLineItem,
+)
 from app.services.gemini_service import _build_attempt_plan, _is_retryable_gemini_error
 from app.services.onboarding_service import GENERIC_LAUNDRY_PRESET
 
@@ -62,6 +66,7 @@ def test_docs_and_openapi_expose_all_required_v1_endpoints() -> None:
         "/api/v1/transactions/{transaction_id}",
         "/api/v1/transactions/{transaction_id}/pay",
         "/api/v1/transactions/{transaction_id}/status",
+        "/api/v1/transactions/{transaction_id}/contact",
         "/api/v1/transactions/{transaction_id}/proof",
         "/api/v1/transactions/{transaction_id}/proof/{kind}/signed-url",
         "/api/v1/prices",
@@ -113,6 +118,8 @@ def test_whatsapp_receipt_and_storage_path_helpers() -> None:
     assert sanitize_wa_number("   ") is None
     with pytest.raises(ValueError):
         sanitize_wa_number("12345")
+    with pytest.raises(ValueError):
+        sanitize_wa_number("bukan-nomor")
 
     assert format_receipt_code(1) == "#CR-001"
     assert normalize_receipt_code("##CR-007") == "#CR-007"
@@ -300,5 +307,317 @@ def test_google_oauth_pkce_url_generation_and_open_redirect_protection() -> None
         assert evil_res.status_code == 400
     finally:
         app.dependency_overrides.pop(get_settings, None)
+
+
+def test_transaction_contact_update_schema_and_endpoint() -> None:
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from app.core.auth import AuthenticatedContext, ShopContext, get_current_shop
+
+    # Schema validation
+    assert TransactionContactUpdateRequest(customer_wa="0812-3456-7890").customer_wa == "6281234567890"
+    assert TransactionContactUpdateRequest(customer_wa="   ").customer_wa is None
+    assert TransactionContactUpdateRequest(customer_wa=None).customer_wa is None
+    with pytest.raises(ValueError):
+        TransactionContactUpdateRequest(customer_wa="1234")
+    with pytest.raises(ValueError):
+        TransactionContactUpdateRequest(customer_wa="abc")
+
+    shop_id = str(uuid4())
+    income_id = str(uuid4())
+    expense_id = str(uuid4())
+    other_id = str(uuid4())
+
+    rows: dict[str, dict[str, object]] = {
+        income_id: {
+            "id": income_id,
+            "shop_id": shop_id,
+            "receipt_code": "#CR-001",
+            "type": "PEMASUKAN",
+            "customer_name": "Leni",
+            "customer_wa": None,
+            "items_json": [{"name": "Cuci Setrika", "qty": 2, "unit": "kg", "unit_price_idr": 7000, "subtotal_idr": 14000}],
+            "total_idr": 14000,
+            "payment_status": "LUNAS",
+            "payment_method": "TUNAI",
+            "laundry_status": "DIPROSES",
+            "source_type": "SUARA",
+            "ai_transcript": None,
+            "notes": None,
+            "receipt_image_path": None,
+            "payment_proof_path": None,
+            "created_at": "2026-12-06T00:22:00+07:00",
+            "updated_at": "2026-12-06T00:22:00+07:00",
+            "completed_at": None,
+            "paid_at": "2026-12-06T00:22:00+07:00",
+        },
+        expense_id: {
+            "id": expense_id,
+            "shop_id": shop_id,
+            "receipt_code": "#CR-002",
+            "type": "PENGELUARAN",
+            "customer_name": "Toko Sabun",
+            "customer_wa": None,
+            "items_json": [{"name": "Deterjen", "qty": 1, "unit": "jerigen", "line_total_idr": 50000, "subtotal_idr": 50000}],
+            "total_idr": 50000,
+            "payment_status": "LUNAS",
+            "payment_method": "TUNAI",
+            "laundry_status": None,
+            "source_type": "MANUAL",
+            "ai_transcript": None,
+            "notes": None,
+            "receipt_image_path": None,
+            "payment_proof_path": None,
+            "created_at": "2026-12-06T00:25:00+07:00",
+            "updated_at": "2026-12-06T00:25:00+07:00",
+            "completed_at": None,
+            "paid_at": "2026-12-06T00:25:00+07:00",
+        },
+    }
+
+    class _FakeTable:
+        def __init__(self) -> None:
+            self._mode = "select"
+            self._payload: dict[str, object] = {}
+            self._filters: dict[str, str] = {}
+
+        def select(self, _cols: str) -> "_FakeTable":
+            self._mode = "select"
+            return self
+
+        def update(self, payload: dict[str, object]) -> "_FakeTable":
+            self._mode = "update"
+            self._payload = payload
+            return self
+
+        def eq(self, col: str, val: str) -> "_FakeTable":
+            self._filters[col] = val
+            return self
+
+        def limit(self, _n: int) -> "_FakeTable":
+            return self
+
+        def execute(self) -> SimpleNamespace:
+            tx_id = self._filters.get("id", "")
+            req_shop = self._filters.get("shop_id", "")
+            row = rows.get(tx_id)
+            if not row or row["shop_id"] != req_shop:
+                return SimpleNamespace(data=[])
+            if self._mode == "update":
+                row.update(self._payload)
+            return SimpleNamespace(data=[dict(row)])
+
+    class _FakeDB:
+        def table(self, name: str) -> _FakeTable:
+            assert name == "transactions"
+            return _FakeTable()
+
+    fake_ctx = ShopContext(
+        auth=AuthenticatedContext(
+            user_id=str(uuid4()),
+            email="owner@laundry.id",
+            access_token="fake-jwt",
+            db=_FakeDB(),  # type: ignore[arg-type]
+        ),
+        shop={"id": shop_id, "shop_name": "Laundry Zazed"},
+    )
+
+    # Unauthenticated request must fail 401
+    unauth = client.patch(f"/api/v1/transactions/{income_id}/contact", json={"customer_wa": "081234567890"})
+    assert unauth.status_code == 401
+
+    app.dependency_overrides[get_current_shop] = lambda: fake_ctx
+    try:
+        # 1. Add WA when previously empty
+        add_res = client.patch(
+            f"/api/v1/transactions/{income_id}/contact",
+            json={"customer_wa": "0812-3456-7890"},
+        )
+        assert add_res.status_code == 200
+        assert add_res.json()["customer_wa"] == "6281234567890"
+
+        # 2. Edit existing WA to a different number
+        edit_res = client.patch(
+            f"/api/v1/transactions/{income_id}/contact",
+            json={"customer_wa": "+62 857 9988 7766"},
+        )
+        assert edit_res.status_code == 200
+        assert edit_res.json()["customer_wa"] == "6285799887766"
+
+        # 3. Clear WA with empty string
+        clear_res = client.patch(
+            f"/api/v1/transactions/{income_id}/contact",
+            json={"customer_wa": ""},
+        )
+        assert clear_res.status_code == 200
+        assert clear_res.json()["customer_wa"] is None
+
+        # 4. Reject invalid WA format
+        bad_res = client.patch(
+            f"/api/v1/transactions/{income_id}/contact",
+            json={"customer_wa": "0812"},
+        )
+        assert bad_res.status_code == 422
+
+        # 5. Reject missing customer_wa key (prevent accidental wipe)
+        empty_body = client.patch(f"/api/v1/transactions/{income_id}/contact", json={})
+        assert empty_body.status_code == 422
+
+        # 6. Reject PENGELUARAN transaction
+        exp_res = client.patch(
+            f"/api/v1/transactions/{expense_id}/contact",
+            json={"customer_wa": "081234567890"},
+        )
+        assert exp_res.status_code == 400
+
+        # 7. Return 404 for unknown/cross-tenant transaction
+        missing_res = client.patch(
+            f"/api/v1/transactions/{other_id}/contact",
+            json={"customer_wa": "081234567890"},
+        )
+        assert missing_res.status_code == 404
+    finally:
+        app.dependency_overrides.pop(get_current_shop, None)
+
+
+def test_transaction_search_has_proof_and_proof_persistence() -> None:
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from app.core.auth import AuthenticatedContext, ShopContext, get_current_shop
+    from app.routers.transactions import _apply_or_groups, _build_search_or_clause
+
+    # 1. OpenAPI exposes search & has_proof parameters on GET /api/v1/transactions
+    openapi = client.get("/openapi.json").json()
+    tx_params = {p["name"] for p in openapi["paths"]["/api/v1/transactions"]["get"]["parameters"]}
+    assert "search" in tx_params
+    assert "has_proof" in tx_params
+
+    # 2. Search builder sanitizes PostgREST injection metacharacters & LIKE wildcards
+    clause = _build_search_or_clause("Leni,id.eq.1,()\"' 50%_off")
+    assert clause is not None
+    assert "id.eq.1" in clause  # treated strictly as literal ilike text, no extra operator split
+    assert "(" not in clause and ")" not in clause
+    assert "\\%" in clause and "\\_" in clause
+
+    wa_clause = _build_search_or_clause("081234567890")
+    assert wa_clause is not None
+    assert "customer_wa.ilike.*81234567890*" in wa_clause
+
+    # 3. Multiple OR groups combine with AND cleanly
+    recorded_or: list[str] = []
+
+    class _RecorderQuery:
+        def or_(self, expr: str) -> "_RecorderQuery":
+            recorded_or.append(expr)
+            return self
+
+    _apply_or_groups(_RecorderQuery(), ["a.eq.1,b.eq.2"])
+    assert recorded_or[-1] == "a.eq.1,b.eq.2"
+    _apply_or_groups(_RecorderQuery(), ["a.eq.1,b.eq.2", "c.eq.3,d.eq.4"])
+    assert recorded_or[-1] == "and(or(a.eq.1,b.eq.2),or(c.eq.3,d.eq.4))"
+
+    # 4. POST /api/v1/transactions/{id}/proof uploads JPEG to Storage AND persists column separately
+    shop_id = str(uuid4())
+    tx_id = str(uuid4())
+    tx_row: dict[str, object] = {
+        "id": tx_id,
+        "shop_id": shop_id,
+        "receipt_image_path": None,
+        "payment_proof_path": None,
+    }
+    uploaded_objects: dict[str, bytes] = {}
+
+    class _FakeBucket:
+        def upload(self, *, path: str, file: bytes, file_options: dict[str, str]) -> dict[str, str]:
+            assert file_options["content-type"] == "image/jpeg"
+            uploaded_objects[path] = file
+            return {"Key": f"receipts/{path}"}
+
+        def create_signed_url(self, path: str, expires_in: int) -> dict[str, str]:
+            assert expires_in == 300
+            return {"signedURL": f"https://example.supabase.co/storage/v1/object/sign/receipts/{path}?token=t"}
+
+    class _FakeStorage:
+        def from_(self, bucket_id: str) -> _FakeBucket:
+            assert bucket_id == "receipts"
+            return _FakeBucket()
+
+    class _FakeTxTable:
+        def __init__(self) -> None:
+            self._mode = "select"
+            self._payload: dict[str, object] = {}
+            self._filters: dict[str, str] = {}
+
+        def select(self, _cols: str) -> "_FakeTxTable":
+            self._mode = "select"
+            return self
+
+        def update(self, payload: dict[str, object]) -> "_FakeTxTable":
+            self._mode = "update"
+            self._payload = payload
+            return self
+
+        def eq(self, col: str, val: str) -> "_FakeTxTable":
+            self._filters[col] = val
+            return self
+
+        def limit(self, _n: int) -> "_FakeTxTable":
+            return self
+
+        def execute(self) -> SimpleNamespace:
+            if self._filters.get("id") != tx_id or self._filters.get("shop_id") != shop_id:
+                return SimpleNamespace(data=[])
+            if self._mode == "update":
+                tx_row.update(self._payload)
+            return SimpleNamespace(data=[dict(tx_row)])
+
+    class _FakeDB:
+        storage = _FakeStorage()
+
+        def table(self, name: str) -> _FakeTxTable:
+            assert name == "transactions"
+            return _FakeTxTable()
+
+    fake_ctx = ShopContext(
+        auth=AuthenticatedContext(
+            user_id=str(uuid4()),
+            email="owner@laundry.id",
+            access_token="fake-jwt",
+            db=_FakeDB(),  # type: ignore[arg-type]
+        ),
+        shop={"id": shop_id, "shop_name": "Laundry Zazed"},
+    )
+
+    valid_jpeg = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+
+    app.dependency_overrides[get_current_shop] = lambda: fake_ctx
+    try:
+        res_receipt = client.post(
+            f"/api/v1/transactions/{tx_id}/proof",
+            files={"file": ("nota.jpg", valid_jpeg, "image/jpeg")},
+            data={"kind": "receipt"},
+        )
+        assert res_receipt.status_code == 201
+        receipt_path = f"{shop_id}/{tx_id}_receipt.jpg"
+        assert res_receipt.json()["path"] == receipt_path
+        assert tx_row["receipt_image_path"] == receipt_path
+        assert tx_row["payment_proof_path"] is None
+
+        # Attaching payment proof MUST NOT overwrite receipt_image_path
+        res_payment = client.post(
+            f"/api/v1/transactions/{tx_id}/proof",
+            files={"file": ("qris.jpg", valid_jpeg, "image/jpeg")},
+            data={"kind": "payment"},
+        )
+        assert res_payment.status_code == 201
+        payment_path = f"{shop_id}/{tx_id}_payment.jpg"
+        assert res_payment.json()["path"] == payment_path
+        assert tx_row["receipt_image_path"] == receipt_path
+        assert tx_row["payment_proof_path"] == payment_path
+        assert receipt_path in uploaded_objects and payment_path in uploaded_objects
+    finally:
+        app.dependency_overrides.pop(get_current_shop, None)
 
 

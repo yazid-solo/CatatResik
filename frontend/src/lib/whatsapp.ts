@@ -41,6 +41,33 @@ export function normalizeWaNumber(raw: string | null | undefined): string | null
   return digits;
 }
 
+/** Format tampilan nomor WA seragam (`+628...`) atau `null` bila belum ada / tidak valid. */
+export function formatWaDisplay(phone: string | null | undefined): string | null {
+  const normalized = normalizeWaNumber(phone);
+  return normalized ? `+${normalized}` : null;
+}
+
+/** Validasi input nomor WA (kosong diizinkan untuk menghapus/melewati nomor). */
+export function validateWaInput(raw: string): {
+  valid: boolean;
+  normalized: string | null;
+  error: string | null;
+} {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { valid: true, normalized: null, error: null };
+  }
+  const normalized = normalizeWaNumber(trimmed);
+  if (!normalized) {
+    return {
+      valid: false,
+      normalized: null,
+      error: "Nomor WA tidak valid. Gunakan format 08... atau 628...",
+    };
+  }
+  return { valid: true, normalized, error: null };
+}
+
 /**
  * Bangun link WhatsApp:
  * - ada nomor  -> `https://wa.me/62812...?text=...`

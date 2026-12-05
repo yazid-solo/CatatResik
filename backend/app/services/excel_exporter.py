@@ -383,6 +383,7 @@ def generate_report_xlsx(
             ("Metode Bayar", STYLE_TABLE_HEADER),
             ("Status Cucian", STYLE_TABLE_HEADER),
             ("Sumber Catat", STYLE_TABLE_HEADER),
+            ("Bukti Foto", STYLE_TABLE_HEADER),
             ("Catatan", STYLE_TABLE_HEADER),
         ]
     ]
@@ -410,6 +411,17 @@ def generate_report_xlsx(
         total_idr = int(row.get("total_idr") or 0)
         notes = str(row.get("notes") or "").strip() or "-"
         receipt_code = normalize_receipt_code(str(row.get("receipt_code") or ""))
+        has_receipt_photo = bool(row.get("receipt_image_path"))
+        has_payment_photo = bool(row.get("payment_proof_path"))
+        receipt_photo_label = "Foto Struk" if tx_type == "PENGELUARAN" else "Foto Nota"
+        if has_receipt_photo and has_payment_photo:
+            proof_status = f"{receipt_photo_label} + Bukti Bayar"
+        elif has_receipt_photo:
+            proof_status = receipt_photo_label
+        elif has_payment_photo:
+            proof_status = "Bukti Bayar"
+        else:
+            proof_status = "-"
 
         sheet2_rows.append(
             [
@@ -425,6 +437,7 @@ def generate_report_xlsx(
                 (payment_method, STYLE_CELL_BORDER),
                 (laundry_status, STYLE_CELL_BORDER),
                 (source_type, STYLE_CELL_BORDER),
+                (proof_status, STYLE_CELL_BORDER),
                 (notes, STYLE_CELL_BORDER),
             ]
         )
@@ -434,7 +447,7 @@ def generate_report_xlsx(
 
     sheet2_xml = _build_sheet_xml(
         sheet2_rows,
-        col_widths=[14.0, 19.0, 19.0, 14.0, 24.0, 18.0, 38.0, 18.0, 14.0, 14.0, 14.0, 14.0, 28.0],
+        col_widths=[14.0, 19.0, 19.0, 14.0, 24.0, 18.0, 38.0, 18.0, 14.0, 14.0, 14.0, 14.0, 24.0, 28.0],
         freeze_row=1,
     )
 

@@ -51,7 +51,9 @@ function DashboardShell({ children }: { children: ReactNode }) {
     extracting,
     extractCooldownSeconds,
     captureError,
+    hasFailedPhoto,
     clearCaptureError,
+    openManualSheetWithFailedPhoto,
     handleAudioRecorded,
     openCameraModal,
     cancelExtraction,
@@ -213,20 +215,31 @@ function DashboardShell({ children }: { children: ReactNode }) {
             {captureError && (
               <div
                 role="alert"
-                className="mt-3 flex items-start justify-between gap-2 rounded-[12px] border border-[#FEE2E2] bg-[#FEE2E2]/70 p-2.5 text-xs text-[#B91C1C]"
+                className="mt-3 space-y-2 rounded-[12px] border border-[#FEE2E2] bg-[#FEE2E2]/70 p-2.5 text-xs text-[#B91C1C]"
               >
-                <span className="leading-relaxed">
-                  {captureError}
-                  {extractCooldownSeconds > 0 ? ` (${extractCooldownSeconds} dtk)` : ""}
-                </span>
-                <button
-                  type="button"
-                  onClick={clearCaptureError}
-                  aria-label="Tutup pesan error"
-                  className="shrink-0 rounded p-0.5 hover:bg-[#B91C1C]/10"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="leading-relaxed">
+                    {captureError}
+                    {extractCooldownSeconds > 0 ? ` (${extractCooldownSeconds} dtk)` : ""}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={clearCaptureError}
+                    aria-label="Tutup pesan error"
+                    className="shrink-0 rounded p-0.5 hover:bg-[#B91C1C]/10"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                {hasFailedPhoto && (
+                  <button
+                    type="button"
+                    onClick={openManualSheetWithFailedPhoto}
+                    className="press-feedback inline-flex min-h-[38px] w-full items-center justify-center rounded-[10px] bg-[#0F766E] px-3 text-xs font-bold text-[#FFFFFF] hover:bg-[#115E59]"
+                  >
+                    Catat Manual + Simpan Foto Ini
+                  </button>
+                )}
               </div>
             )}
 

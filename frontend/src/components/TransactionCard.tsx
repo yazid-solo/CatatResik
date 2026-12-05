@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Camera,
   Check,
   CheckCircle2,
   Clock,
@@ -8,11 +9,15 @@ import {
   Image as ImageIcon,
   Loader2,
   MessageCircle,
+  Pencil,
+  Phone,
+  Plus,
   ReceiptText,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 
 import { ProofViewerModal } from "@/components/ProofViewerModal";
+import { ApiError } from "@/lib/api-client";
 import {
   daysSince,
   formatDaysAgo,
@@ -28,7 +33,10 @@ import type { LaundryStatus, PaymentMethod, ProofKind, Transaction } from "@/lib
 import {
   buildWaMessage,
   copyToClipboard,
+  formatWaDisplay,
+  normalizeWaNumber,
   suggestWaTemplate,
+  validateWaInput,
   type WaTemplateId,
 } from "@/lib/whatsapp";
 
@@ -37,8 +45,11 @@ interface TransactionCardProps {
   shopName: string;
   /** Tampilkan baris aksi operasional lengkap (Tab 2 Tunggakan & Status). */
   showActions?: boolean;
+  attachingProof?: boolean;
   onPay?: (tx: Transaction, method: PaymentMethod) => Promise<void>;
   onUpdateStatus?: (tx: Transaction, nextStatus: LaundryStatus) => Promise<void>;
+  onUpdateContact?: (tx: Transaction, customerWa: string | null) => Promise<Transaction>;
+  onAttachProof?: (tx: Transaction, kind: ProofKind) => void;
   onOpenWhatsApp: (tx: Transaction, template?: WaTemplateId) => void;
 }
 
@@ -52,19 +63,28 @@ export function TransactionCard({
   transaction,
   shopName,
   showActions = false,
+  attachingProof = false,
   onPay,
   onUpdateStatus,
+  onUpdateContact,
+  onAttachProof,
   onOpenWhatsApp,
 }: TransactionCardProps) {
   const [proofKind, setProofKind] = useState<ProofKind | null>(null);
   const [showPayPicker, setShowPayPicker] = useState(false);
-  const [busyAction, setBusyAction] = useState<"pay" | "status" | null>(null);
+  const [busyAction, setBusyAction] = useState<"pay" | "status" | "contact" | null>(null);
   const [copied, setCopied] = useState(false);
+  const [editingWa, setEditingWa] = useState(false);
+  const [waDraft, setWaDraft] = useState("");
+  const [waError, setWaError] = useState<string | null>(null);
 
   const isExpense = transaction.type === "PENGELUARAN";
   const isUnpaid = transaction.payment_status === "BELUM_BAYAR";
+  const receiptProofLabel = isExpense ? "Foto Struk" : "Foto Nota";
   const title = transactionTitle(transaction);
   const itemsLine = summarizeItems(transaction.items_json, 2);
+  const savedWaNormalized = normalizeWaNumber(transaction.customer_wa);
+  const formattedWa = formatWaDisplay(savedWaNormalized);
 
   const ageDays =
     transaction.laundry_status === "SELESAI" && transaction.days_since_completed !== null
@@ -108,13 +128,51 @@ export function TransactionCard({
     }
   };
 
+  const startEditingWa = () => {
+    setWaDraft(savedWaNormalized ?? "");
+    setWaError(null);
+    setEditingWa(true);
+  };
+
+  const cancelEditingWa = () => {
+    setEditingWa(false);
+    setWaError(null);
+  };
+
+  const handleSaveWa = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!onUpdateContact || busyAction) return;
+    const check = validateWaInput(waDraft);
+    if (!check.valid) {
+      setWaError(check.error);
+      return;
+    }
+    if (check.normalized === savedWaNormalized) {
+      setEditingWa(false);
+      setWaError(null);
+      return;
+    }
+
+    setBusyAction("contact");
+    setWaError(null);
+    try {
+      await onUpdateContact(transaction, check.normalized);
+      setEditingWa(false);
+    } catch (err: unknown) {
+      setWaError(
+        err instanceof ApiError ? err.message : "Gagal menyimpan nomor WA. Coba lagi.",
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   return (
     <>
       <article
         data-stagger-card
-        className={`ledger-card ledger-card-interactive p-3.5 sm:p-4 ${
-          transaction.is_stale_unpicked ? "border-[#B91C1C]/35" : ""
-        }`}
+        className={`ledger-card ledger-card-interactive p-3.5 sm:p-4 ${transaction.is_stale_unpicked ? "border-[#B91C1C]/35" : ""
+          }`}
       >
         {/* Baris 1: Kode nota + Nama vs Nominal */}
         <div className="flex items-start justify-between gap-3">
@@ -130,13 +188,12 @@ export function TransactionCard({
 
           <div className="shrink-0 text-right">
             <p
-              className={`num-tabular text-base font-bold tracking-tight ${
-                isExpense
+              className={`num-tabular text-base font-bold tracking-tight ${isExpense
                   ? "text-[#BE123C]"
                   : isUnpaid
                     ? "text-[#B45309]"
                     : "text-[#111827]"
-              }`}
+                }`}
             >
               {isExpense
                 ? `-${formatRupiah(transaction.total_idr)}`
@@ -147,6 +204,105 @@ export function TransactionCard({
             </p>
           </div>
         </div>
+
+        {/* Nomor WA pelanggan (khusus PEMASUKAN): tampil + Ubah atau Tambah No. WA inline */}
+        {!isExpense && !editingWa && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+            {formattedWa ? (
+              <>
+                <span className="num-tabular inline-flex items-center gap-1 text-[#525B65]">
+                  <Phone className="h-3 w-3 shrink-0 text-[#0F766E]" />
+                  {formattedWa}
+                </span>
+                {onUpdateContact && (
+                  <button
+                    type="button"
+                    onClick={startEditingWa}
+                    aria-label={`Ubah nomor WA ${title}`}
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-[8px] px-2 text-[11px] font-semibold text-[#0F766E] hover:bg-[#F0FDFA]"
+                  >
+                    <Pencil className="h-3 w-3" />
+                    Ubah
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                <span className="inline-flex items-center gap-1 text-[11px] text-[#525B65]">
+                  <Phone className="h-3 w-3 shrink-0 text-[#525B65]/70" />
+                  No. WA belum diisi
+                </span>
+                {onUpdateContact && (
+                  <button
+                    type="button"
+                    onClick={startEditingWa}
+                    aria-label={`Tambah nomor WA ${title}`}
+                    className="press-feedback inline-flex min-h-[34px] items-center gap-1 rounded-[8px] border border-[#0F766E]/30 bg-[#F0FDFA] px-2.5 text-[11px] font-semibold text-[#0F766E] hover:border-[#0F766E] hover:bg-[#0F766E] hover:text-[#FFFFFF]"
+                  >
+                    <Plus className="h-3 w-3" />
+                    Tambah No. WA
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {!isExpense && editingWa && onUpdateContact && (
+          <form
+            onSubmit={handleSaveWa}
+            className="mt-2 rounded-[10px] border border-[#0F766E]/30 bg-[#F7F8F6] p-2.5"
+          >
+            <label
+              htmlFor={`tx-wa-${transaction.id}`}
+              className="mb-1.5 block text-[11px] font-semibold text-[#111827]"
+            >
+              {formattedWa ? "Ubah Nomor WA Pelanggan" : "Tambah Nomor WA Pelanggan"}
+            </label>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <input
+                id={`tx-wa-${transaction.id}`}
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                maxLength={32}
+                value={waDraft}
+                disabled={busyAction !== null}
+                onChange={(e) => {
+                  setWaDraft(e.target.value);
+                  if (waError) setWaError(null);
+                }}
+                placeholder="Format 08... atau 628..."
+                className="num-tabular min-h-[40px] min-w-[160px] flex-1 rounded-[8px] border border-[#E5E7E2] bg-[#FFFFFF] px-2.5 text-xs text-[#111827] focus:border-[#0F766E] focus:outline-none disabled:opacity-60"
+              />
+              <button
+                type="submit"
+                disabled={busyAction !== null}
+                className="press-feedback inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1 rounded-[8px] bg-[#0F766E] px-3 text-xs font-bold text-[#FFFFFF] hover:bg-[#115E59] disabled:opacity-55"
+              >
+                {busyAction === "contact" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Simpan
+              </button>
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={cancelEditingWa}
+                className="press-feedback inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-[8px] border border-[#E5E7E2] bg-[#FFFFFF] px-2.5 text-xs font-semibold text-[#525B65] hover:text-[#111827] disabled:opacity-55"
+              >
+                Batal
+              </button>
+            </div>
+            {waError ? (
+              <p role="alert" className="mt-1.5 text-[11px] font-medium text-[#B91C1C]">
+                {waError}
+              </p>
+            ) : formattedWa ? (
+              <p className="mt-1.5 text-[11px] text-[#525B65]">
+                Kosongkan lalu klik Simpan jika ingin menghapus nomor WA.
+              </p>
+            ) : null}
+          </form>
+        )}
 
         {/* Baris 2: Badge status finansial, status cucian & umur */}
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
@@ -172,13 +328,12 @@ export function TransactionCard({
 
           {!isExpense && transaction.laundry_status && (
             <span
-              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                transaction.is_stale_unpicked
+              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${transaction.is_stale_unpicked
                   ? "bg-[#FEE2E2] text-[#B91C1C]"
                   : transaction.laundry_status === "SELESAI"
                     ? "bg-[#F0FDFA] text-[#0F766E]"
                     : "bg-[#F7F8F6] text-[#525B65]"
-              }`}
+                }`}
             >
               {transaction.is_stale_unpicked ? (
                 <>
@@ -194,28 +349,6 @@ export function TransactionCard({
             </span>
           )}
 
-          {/* Tombol pratinjau foto nota (_receipt) dan bukti bayar (_payment) terpisah */}
-          {transaction.receipt_image_path && (
-            <button
-              type="button"
-              onClick={() => setProofKind("receipt")}
-              className="inline-flex items-center gap-1 rounded-full border border-[#E5E7E2] bg-[#FFFFFF] px-2.5 py-0.5 text-[11px] font-semibold text-[#525B65] hover:border-[#0F766E]/40 hover:text-[#0F766E]"
-            >
-              <ReceiptText className="h-3 w-3" />
-              Foto Nota
-            </button>
-          )}
-          {transaction.payment_proof_path && (
-            <button
-              type="button"
-              onClick={() => setProofKind("payment")}
-              className="inline-flex items-center gap-1 rounded-full border border-[#E5E7E2] bg-[#FFFFFF] px-2.5 py-0.5 text-[11px] font-semibold text-[#525B65] hover:border-[#0F766E]/40 hover:text-[#0F766E]"
-            >
-              <ImageIcon className="h-3 w-3" />
-              Bukti Bayar
-            </button>
-          )}
-
           {/* Pintasan WA cepat di Tab 1 (tanpa memenuhi layar) */}
           {!showActions && !isExpense && (
             <button
@@ -228,6 +361,68 @@ export function TransactionCard({
             </button>
           )}
         </div>
+
+        {/* Baris Arsip Bukti Foto (terpisah antara Foto Nota/Struk & Bukti Bayar, bisa ditambah kapan saja) */}
+        {(transaction.receipt_image_path ||
+          transaction.payment_proof_path ||
+          onAttachProof) && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            {transaction.receipt_image_path ? (
+              <button
+                type="button"
+                onClick={() => setProofKind("receipt")}
+                className="press-feedback inline-flex min-h-[34px] items-center gap-1.5 rounded-[8px] border border-[#0F766E]/35 bg-[#F0FDFA] px-2.5 text-[11px] font-semibold text-[#0F766E] hover:border-[#0F766E] hover:bg-[#0F766E] hover:text-[#FFFFFF]"
+              >
+                <ReceiptText className="h-3.5 w-3.5 shrink-0" />
+                <span>{receiptProofLabel}</span>
+              </button>
+            ) : (
+              onAttachProof && (
+                <button
+                  type="button"
+                  disabled={attachingProof}
+                  onClick={() => onAttachProof(transaction, "receipt")}
+                  className="press-feedback inline-flex min-h-[34px] items-center gap-1 rounded-[8px] border border-dashed border-[#E5E7E2] bg-[#FFFFFF] px-2.5 text-[11px] font-semibold text-[#525B65] hover:border-[#0F766E]/50 hover:bg-[#F0FDFA]/60 hover:text-[#0F766E] disabled:opacity-55"
+                >
+                  {attachingProof ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Camera className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span>+ {receiptProofLabel}</span>
+                </button>
+              )
+            )}
+
+            {transaction.payment_proof_path ? (
+              <button
+                type="button"
+                onClick={() => setProofKind("payment")}
+                className="press-feedback inline-flex min-h-[34px] items-center gap-1.5 rounded-[8px] border border-[#0F766E]/35 bg-[#F0FDFA] px-2.5 text-[11px] font-semibold text-[#0F766E] hover:border-[#0F766E] hover:bg-[#0F766E] hover:text-[#FFFFFF]"
+              >
+                <ImageIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>Bukti Bayar</span>
+              </button>
+            ) : (
+              onAttachProof &&
+              (!isUnpaid || showActions) && (
+                <button
+                  type="button"
+                  disabled={attachingProof}
+                  onClick={() => onAttachProof(transaction, "payment")}
+                  className="press-feedback inline-flex min-h-[34px] items-center gap-1 rounded-[8px] border border-dashed border-[#E5E7E2] bg-[#FFFFFF] px-2.5 text-[11px] font-semibold text-[#525B65] hover:border-[#0F766E]/50 hover:bg-[#F0FDFA]/60 hover:text-[#0F766E] disabled:opacity-55"
+                >
+                  {attachingProof ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Camera className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span>+ Bukti Bayar</span>
+                </button>
+              )
+            )}
+          </div>
+        )}
 
         {/* Catatan opsional (dirender murni teks React) */}
         {transaction.notes && (
@@ -331,9 +526,12 @@ export function TransactionCard({
       {proofKind && (
         <ProofViewerModal
           open
-          transactionId={transaction.id}
-          receiptCode={transaction.receipt_code}
-          kind={proofKind}
+          transaction={transaction}
+          initialKind={proofKind}
+          attachingProof={attachingProof}
+          onReplaceProof={
+            onAttachProof ? (kind) => onAttachProof(transaction, kind) : undefined
+          }
           onClose={() => setProofKind(null)}
         />
       )}

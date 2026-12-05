@@ -22,6 +22,10 @@ import {
 
 interface CameraCaptureModalProps {
   open: boolean;
+  title?: string;
+  subtitle?: string;
+  confirmLabel?: string;
+  capturedHint?: string;
   onClose: () => void;
   onPhotoReady: (result: CompressedImageResult) => void;
 }
@@ -35,6 +39,10 @@ interface CameraCaptureModalProps {
  */
 export function CameraCaptureModal({
   open,
+  title = "Kamera CatatResik",
+  subtitle = "Arahkan kamera ke nota kertas, struk belanja, atau bukti QRIS",
+  confirmLabel = "Gunakan Foto",
+  capturedHint = "siap dibaca otomatis",
   onClose,
   onPhotoReady,
 }: CameraCaptureModalProps) {
@@ -400,12 +408,12 @@ export function CameraCaptureModal({
         <div className="flex items-center justify-between gap-2 border-b border-[#E5E7E2] px-4 py-3">
           <div className="min-w-0">
             <h2 className="text-sm font-bold text-[#111827] sm:text-base">
-              {captured ? "Periksa Hasil Foto" : "Kamera CatatResik"}
+              {captured ? "Periksa Hasil Foto" : title}
             </h2>
             <p className="text-[11px] text-[#525B65]">
               {captured
-                ? `Terkompresi ${formatFileSize(captured.bytes)} · siap dibaca otomatis`
-                : "Arahkan kamera ke nota kertas, struk belanja, atau bukti QRIS"}
+                ? `Terkompresi ${formatFileSize(captured.bytes)} · ${capturedHint}`
+                : subtitle}
             </p>
           </div>
 
@@ -544,7 +552,7 @@ export function CameraCaptureModal({
                 className="press-feedback col-span-7 inline-flex min-h-[56px] items-center justify-center gap-2 rounded-[12px] bg-[#0F766E] px-4 text-sm font-bold text-[#FFFFFF] hover:bg-[#115E59]"
               >
                 <Check className="h-5 w-5" />
-                <span>Gunakan Foto</span>
+                <span>{confirmLabel}</span>
               </button>
             </div>
           ) : (
