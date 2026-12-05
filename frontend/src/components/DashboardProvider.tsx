@@ -42,6 +42,7 @@ interface DashboardContextValue {
   userEmail: string | null;
   loadingShop: boolean;
   shopError: string | null;
+  allSummary: ReportSummary | null;
   dailySummary: ReportSummary | null;
   loadingSummary: boolean;
   refreshVersion: number;
@@ -78,6 +79,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const [loadingShop, setLoadingShop] = useState(true);
   const [shopError, setShopError] = useState<string | null>(null);
 
+  const [allSummary, setAllSummary] = useState<ReportSummary | null>(null);
   const [dailySummary, setDailySummary] = useState<ReportSummary | null>(null);
   const [loadingSummary, setLoadingSummary] = useState(true);
   const [refreshVersion, setRefreshVersion] = useState(0);
@@ -116,8 +118,12 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const fetchSummary = useCallback(async () => {
     setLoadingSummary(true);
     try {
-      const data = await getReportSummary("daily");
-      setDailySummary(data);
+      const [allData, dailyData] = await Promise.all([
+        getReportSummary("all"),
+        getReportSummary("daily"),
+      ]);
+      setAllSummary(allData);
+      setDailySummary(dailyData);
     } catch {
       // Error ditangani per halaman atau refresh ulang.
     } finally {
@@ -428,6 +434,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       userEmail,
       loadingShop,
       shopError,
+      allSummary,
       dailySummary,
       loadingSummary,
       refreshVersion,
@@ -450,6 +457,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       userEmail,
       loadingShop,
       shopError,
+      allSummary,
       dailySummary,
       loadingSummary,
       refreshVersion,

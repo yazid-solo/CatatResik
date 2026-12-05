@@ -15,7 +15,7 @@ export type AIDocType = "ORDER_LAUNDRY" | "PENGELUARAN" | "BUKTI_BAYAR";
 export type ServiceCategory = "kiloan" | "satuan" | "express" | "antar_jemput" | "lainnya";
 export type ServiceUnit = "kg" | "pcs" | "trip";
 export type PricingType = "fixed" | "range";
-export type ReportPeriod = "daily" | "weekly" | "monthly";
+export type ReportPeriod = "daily" | "weekly" | "monthly" | "all";
 
 /* ------------------------------ Auth & Shop ------------------------------ */
 

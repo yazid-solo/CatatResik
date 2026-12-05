@@ -45,6 +45,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
     shop,
     loadingShop,
     shopError,
+    allSummary,
     dailySummary,
     loadingSummary,
     extracting,
@@ -173,7 +174,11 @@ function DashboardShell({ children }: { children: ReactNode }) {
       >
         {/* Kolom Kiri Desktop (380px): Ringkasan Kas + Panel Input Cepat (Suara & Foto) */}
         <aside className="hidden space-y-4 lg:sticky lg:top-22 lg:block">
-          <TodaySummaryCard summary={dailySummary} loading={loadingSummary} />
+          <TodaySummaryCard
+            allSummary={allSummary}
+            dailySummary={dailySummary}
+            loading={loadingSummary}
+          />
 
           <section aria-label="Panel input cepat" className="ledger-card p-4">
             <p className="text-xs font-bold uppercase tracking-wider text-[#525B65]">

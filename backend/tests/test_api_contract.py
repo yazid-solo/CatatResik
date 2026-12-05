@@ -214,15 +214,16 @@ def test_transaction_create_invariants_and_report_periods() -> None:
             payment_method=None,
         )
 
-    # Reports summary exposes daily, weekly, monthly + optional month=YYYY-MM
+    # Reports summary exposes daily, weekly, monthly, all + optional month=YYYY-MM
     openapi = client.get("/openapi.json").json()
     params = openapi["paths"]["/api/v1/reports/summary"]["get"]["parameters"]
     period_param = next(p for p in params if p["name"] == "period")
     month_param = next(p for p in params if p["name"] == "month")
     schema_ref = period_param["schema"]
-    assert schema_ref.get("enum") == ["daily", "weekly", "monthly"]
+    assert schema_ref.get("enum") == ["daily", "weekly", "monthly", "all"]
     assert month_param["required"] is False
 
+    assert resolve_report_date_range("all", date(2026, 12, 6)) == (None, date(2026, 12, 6))
     assert resolve_report_date_range("daily", date(2026, 12, 5)) == (date(2026, 12, 5), date(2026, 12, 5))
     assert resolve_report_date_range("weekly", date(2026, 12, 5)) == (date(2026, 11, 29), date(2026, 12, 5))
     assert resolve_report_date_range("monthly", date(2026, 12, 5)) == (date(2026, 12, 1), date(2026, 12, 5))

@@ -22,8 +22,9 @@ import { currentMonthWIB, formatYearMonthLabel, shiftYearMonth } from "@/lib/for
 import type { ReportPeriod, ReportSummary } from "@/lib/types";
 
 type LaporanTab = "tutup_kas" | "daftar_harga";
+type LaporanPeriod = Exclude<ReportPeriod, "all">;
 
-const PERIOD_OPTIONS: Array<{ id: ReportPeriod; label: string }> = [
+const PERIOD_OPTIONS: Array<{ id: LaporanPeriod; label: string }> = [
   { id: "daily", label: "Hari Ini" },
   { id: "weekly", label: "7 Hari" },
   { id: "monthly", label: "Bulanan" },
@@ -45,7 +46,7 @@ export default function LaporanPage() {
   const previousMonth = shiftYearMonth(currentMonth, -1);
 
   const [tab, setTab] = useState<LaporanTab>("tutup_kas");
-  const [period, setPeriod] = useState<ReportPeriod>("daily");
+  const [period, setPeriod] = useState<LaporanPeriod>("daily");
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonth);
   const [remoteSummaries, setRemoteSummaries] = useState<Record<string, ReportSummary>>({});
   const [loadingRemote, setLoadingRemote] = useState(false);
@@ -56,7 +57,7 @@ export default function LaporanPage() {
 
   const loadRemoteSummary = useCallback(
     async (
-      selectedPeriod: Exclude<ReportPeriod, "daily">,
+      selectedPeriod: Exclude<LaporanPeriod, "daily">,
       targetMonth: string | undefined,
       cacheKey: string,
       signal?: AbortSignal,

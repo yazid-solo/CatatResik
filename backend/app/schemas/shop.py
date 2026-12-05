@@ -12,7 +12,7 @@ from app.core.utils import MAX_IDR_AMOUNT, sanitize_wa_number, validate_email_ad
 ServiceCategory = Literal["kiloan", "satuan", "express", "antar_jemput", "lainnya"]
 ServiceUnit = Literal["kg", "pcs", "trip"]
 PricingType = Literal["fixed", "range"]
-ReportPeriod = Literal["daily", "weekly", "monthly"]
+ReportPeriod = Literal["daily", "weekly", "monthly", "all"]
 
 
 class ShopResponse(BaseModel):
@@ -297,7 +297,7 @@ class DailyCashflowPoint(BaseModel):
 
 
 class ReportSummaryResponse(BaseModel):
-    """Daily, weekly, or monthly Tutup Kas reconciliation summary + active receivables snapshot."""
+    """Daily, weekly, monthly, or all-time Tutup Kas reconciliation summary + active receivables snapshot."""
 
     period: ReportPeriod
     start_date: date

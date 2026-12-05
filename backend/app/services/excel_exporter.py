@@ -271,6 +271,8 @@ def _build_styles_xml() -> str:
 
 
 def _period_label_id(summary: ReportSummaryResponse) -> str:
+    if summary.period == "all":
+        return f"Keseluruhan (s/d {_format_date_id(summary.end_date)})"
     if summary.period == "daily":
         return f"Harian ({_format_date_id(summary.end_date)})"
     if summary.period == "weekly":
@@ -281,6 +283,8 @@ def _period_label_id(summary: ReportSummaryResponse) -> str:
 
 def build_export_filename(summary: ReportSummaryResponse) -> str:
     """Build a safe ASCII filename for Content-Disposition download."""
+    if summary.period == "all":
+        return f"CatatResik_Laporan_Keseluruhan_{summary.end_date.isoformat()}.xlsx"
     if summary.period == "daily":
         return f"CatatResik_Laporan_Harian_{summary.end_date.isoformat()}.xlsx"
     if summary.period == "weekly":

@@ -17,6 +17,7 @@ import type { Transaction } from "@/lib/types";
 export default function CatatPage() {
   const {
     shop,
+    allSummary,
     dailySummary,
     loadingSummary,
     refreshVersion,
@@ -75,9 +76,13 @@ export default function CatatPage() {
 
   return (
     <div className="space-y-4">
-      {/* Kartu Ringkas Terpadu Hari Ini — tampil di Mobile & Tablet (di Desktop pindah ke Panel Kiri 380px) */}
+      {/* Kartu Ringkas Terpadu — tampil di Mobile & Tablet (di Desktop pindah ke Panel Kiri 380px) */}
       <div className="lg:hidden">
-        <TodaySummaryCard summary={dailySummary} loading={loadingSummary} />
+        <TodaySummaryCard
+          allSummary={allSummary}
+          dailySummary={dailySummary}
+          loading={loadingSummary}
+        />
       </div>
 
       {/* Header Daftar Transaksi */}

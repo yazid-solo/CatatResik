@@ -147,6 +147,10 @@ def test_build_export_filename_for_all_periods() -> None:
     monthly = _sample_summary("monthly")
     assert build_export_filename(monthly) == "CatatResik_Laporan_Bulanan_2026-11.xlsx"
 
+    all_time = _sample_summary("all")
+    all_time.end_date = date(2026, 12, 6)
+    assert build_export_filename(all_time) == "CatatResik_Laporan_Keseluruhan_2026-12-06.xlsx"
+
 
 def test_export_endpoint_requires_auth_and_returns_xlsx_attachment() -> None:
     """GET /api/v1/reports/export rejects anonymous calls and serves valid .xlsx under RLS."""
