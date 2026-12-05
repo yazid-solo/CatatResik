@@ -6,17 +6,17 @@
 --
 -- Prasyarat WAJIB sebelum menjalankan file ini:
 --   1. 001_schema_and_views.sql dan 002_rls_and_storage.sql sudah dijalankan.
---   2. Akun Auth demo `demo@wfexpress.id` SUDAH dibuat secara manual melalui
+--   2. Akun Auth pilot resmi `wfexpress@gmail.com` SUDAH dibuat melalui
 --      Supabase Dashboard -> Authentication -> Users.
 --
 -- Kebijakan Seed Aman & Idempotent:
 --   - Tidak ada UUID hardcode dan tidak membuat akun Auth via SQL.
---   - Jika akun `demo@wfexpress.id` belum ada, eksekusi dihentikan dengan error jelas.
+--   - Jika akun `wfexpress@gmail.com` belum ada, eksekusi dihentikan dengan error jelas.
 --   - Memasukkan tepat 6 layanan aktif resmi WF Express + 1 layanan draft non-aktif
 --     (`Antar-Jemput` tanpa harga asumsi karena tarif lapangan belum dikonfirmasi).
 --   - Menggunakan ON CONFLICT ... DO NOTHING agar aman dijalankan ulang tanpa
 --     duplikasi dan TIDAK menimpa perubahan harga/alias yang sudah disesuaikan pemilik.
---   - Nol data dummy: tidak ada pelanggan palsu, nomor WA palsu, transaksi contoh,
+--   - Nol data tiruan: tidak ada pelanggan palsu, nomor WA palsu, transaksi tiruan,
 --     maupun bukti bayar palsu.
 -- ============================================================================
 
@@ -24,22 +24,22 @@ BEGIN;
 
 DO $$
 DECLARE
-  v_demo_email   CONSTANT text := 'demo@wfexpress.id';
+  v_pilot_email  CONSTANT text := 'wfexpress@gmail.com';
   v_user_id      uuid;
   v_shop_id      uuid;
   v_inserted_cnt integer := 0;
 BEGIN
-  -- 1. Ambil user_id secara dinamis dari auth.users berdasarkan email resmi akun demo.
+  -- 1. Ambil user_id secara dinamis dari auth.users berdasarkan email resmi akun pilot WF Express.
   SELECT u.id
   INTO v_user_id
   FROM auth.users u
-  WHERE lower(u.email) = v_demo_email
+  WHERE lower(u.email) = v_pilot_email
   LIMIT 1;
 
   IF v_user_id IS NULL THEN
     RAISE EXCEPTION
       'Seed dibatalkan: akun Auth "%" belum ditemukan di auth.users. Buat akun tersebut terlebih dahulu melalui Supabase Dashboard -> Authentication -> Users, lalu jalankan ulang 003_seed_wf_express.sql.',
-      v_demo_email;
+      v_pilot_email;
   END IF;
 
   -- 2. Pastikan profil toko WF Express tersedia untuk user_id tersebut (tanpa menimpa jika sudah ada).
@@ -175,7 +175,7 @@ BEGIN
 
   RAISE NOTICE
     'Seed WF Express selesai untuk shop_id=% (akun=%). Baris layanan baru yang ditambahkan: % (total katalog standar: 6 aktif + 1 draft).',
-    v_shop_id, v_demo_email, v_inserted_cnt;
+    v_shop_id, v_pilot_email, v_inserted_cnt;
 END
 $$;
 

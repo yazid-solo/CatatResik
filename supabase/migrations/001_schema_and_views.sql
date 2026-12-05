@@ -7,12 +7,12 @@
 -- Urutan eksekusi:
 --   1. 001_schema_and_views.sql  (file ini)
 --   2. 002_rls_and_storage.sql
---   3. 003_seed_wf_express.sql   (setelah akun Auth demo@wfexpress.id dibuat)
+--   3. 003_seed_wf_express.sql   (setelah akun Auth wfexpress@gmail.com dibuat)
 --
 -- Catatan:
 --   - File ini dirancang idempotent (aman dijalankan ulang tanpa duplikasi).
 --   - Berisi tepat 4 tabel inti di schema public + 1 view arus kas aman.
---   - Tidak ada UUID hardcode maupun data dummy.
+--   - Tidak ada UUID hardcode maupun data tiruan.
 -- ============================================================================
 
 BEGIN;
