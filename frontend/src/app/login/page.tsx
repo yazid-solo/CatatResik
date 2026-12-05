@@ -10,7 +10,7 @@ import {
   Loader2,
   ShieldCheck,
 } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Suspense,
@@ -25,7 +25,6 @@ import {
 
 import { AuthSplashScreen } from "@/components/AuthSplashScreen";
 import { BrandMark } from "@/components/BrandMark";
-import { SplitWords } from "@/components/SplitWords";
 import {
   ApiError,
   getAuthMe,
@@ -34,12 +33,12 @@ import {
   syncSupabaseSession,
 } from "@/lib/api-client";
 import { isApiConfigured, isSupabaseConfigured, resolveAppOrigin } from "@/lib/env";
-import { EASE_OUT_EXPO, SPRING_TAB } from "@/lib/motion-presets";
+import { SPRING_TAB } from "@/lib/motion-presets";
 import { sanitizeNextPath } from "@/lib/security";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type AuthMode = "login" | "register";
-type SplashPhase = "playing" | "docking" | "landed" | "done";
+type SplashPhase = "playing" | "landed" | "done";
 
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -47,13 +46,8 @@ const useIsomorphicLayoutEffect =
 const LOGIN_LAUNDRY_IMAGE = "/images/auth-laundry-login.jpg";
 const REGISTER_LAUNDRY_IMAGE = "/images/auth-laundry-register.jpg";
 
-const SLIDER_TRANSITION = {
-  duration: 0.72,
-  ease: EASE_OUT_EXPO,
-};
-
 const INPUT_GLASS_CLASS =
-  "min-h-[46px] w-full rounded-[12px] border border-[#D4DDD9] bg-white/86 px-3.5 text-sm text-[#111827] placeholder:text-[#525B65]/65 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)] backdrop-blur-sm transition-[border-color,box-shadow,background-color] duration-150 focus:border-[#0F766E] focus:bg-white focus:ring-4 focus:ring-[#0F766E]/12 focus:outline-none";
+  "min-h-[46px] w-full rounded-[12px] border border-[#D4DDD9] bg-white/95 px-3.5 text-sm text-[#111827] placeholder:text-[#525B65]/65 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)] transition-[border-color,box-shadow,background-color] duration-150 focus:border-[#0F766E] focus:bg-white focus:ring-4 focus:ring-[#0F766E]/12 focus:outline-none";
 
 // Ingat di memori agar splash tampil saat pertama kali membuka/reload /login,
 // namun tidak mengulang saat perpindahan rute internal di dalam SPA.
@@ -95,7 +89,7 @@ function GoogleAuthButton({ label, loading, disabled, onClick }: GoogleAuthButto
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="press-feedback flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-[12px] border border-[#D8E1DD] bg-white/90 px-4 text-sm font-semibold text-[#111827] shadow-[0_2px_10px_-4px_rgba(15,23,42,0.08)] backdrop-blur-sm hover:border-[#0F766E]/45 hover:bg-white hover:shadow-[0_6px_16px_-8px_rgba(15,118,110,0.18)] disabled:cursor-not-allowed disabled:opacity-60"
+      className="press-feedback flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-[12px] border border-[#D8E1DD] bg-white px-4 text-sm font-semibold text-[#111827] shadow-[0_2px_10px_-4px_rgba(15,23,42,0.08)] hover:border-[#0F766E]/45 hover:bg-[#FAFDFC] hover:shadow-[0_6px_16px_-8px_rgba(15,118,110,0.18)] disabled:cursor-not-allowed disabled:opacity-60"
     >
       {loading ? <Loader2 className="h-5 w-5 animate-spin text-[#0F766E]" /> : <GoogleGlyph />}
       <span>{label}</span>
@@ -121,7 +115,7 @@ function AuthFeedbackBanners({
   return (
     <div className="space-y-2.5">
       {!envReady && (
-        <div className="flex items-start gap-2.5 rounded-[12px] border border-[#FDE68A] bg-[#FEF3C7]/85 p-3 text-xs leading-relaxed text-[#B45309] backdrop-blur-sm">
+        <div className="flex items-start gap-2.5 rounded-[12px] border border-[#FDE68A] bg-[#FEF3C7]/90 p-3 text-xs leading-relaxed text-[#B45309]">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
             Variabel lingkungan Frontend belum lengkap. Salin{" "}
@@ -134,7 +128,7 @@ function AuthFeedbackBanners({
       {errorMessage && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-[12px] border border-[#FECACA] bg-[#FEE2E2]/88 p-3 text-xs leading-relaxed text-[#B91C1C] backdrop-blur-sm"
+          className="flex items-start gap-2.5 rounded-[12px] border border-[#FECACA] bg-[#FEE2E2]/92 p-3 text-xs leading-relaxed text-[#B91C1C]"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
@@ -147,7 +141,7 @@ function AuthFeedbackBanners({
       {infoMessage && (
         <div
           role="status"
-          className="flex items-start gap-2.5 rounded-[12px] border border-[#BBF7D0] bg-[#DCFCE7]/88 p-3 text-xs leading-relaxed text-[#15803D] backdrop-blur-sm"
+          className="flex items-start gap-2.5 rounded-[12px] border border-[#BBF7D0] bg-[#DCFCE7]/92 p-3 text-xs leading-relaxed text-[#15803D]"
         >
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{infoMessage}</span>
@@ -160,40 +154,22 @@ function AuthFeedbackBanners({
 interface BrandLockupPlaqueProps {
   logoRef: RefObject<HTMLDivElement | null>;
   logoSize: number;
-  contentReady: boolean;
   showRealLogo: boolean;
 }
 
-function BrandLockupPlaque({
-  logoRef,
-  logoSize,
-  contentReady,
-  showRealLogo,
-}: BrandLockupPlaqueProps) {
+function BrandLockupPlaque({ logoRef, logoSize, showRealLogo }: BrandLockupPlaqueProps) {
   return (
-    <div className="relative inline-flex items-center gap-3 rounded-[20px] px-4 py-2.5 pr-5">
-      <motion.div
-        aria-hidden="true"
-        initial={false}
-        animate={contentReady ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.96 }}
-        transition={{ duration: 0.42, delay: 0.06, ease: EASE_OUT_EXPO }}
-        className="pointer-events-none absolute inset-0 rounded-[20px] border border-white/85 bg-white/86 shadow-[0_14px_34px_-14px_rgba(4,47,46,0.45),inset_0_1px_0_rgba(255,255,255,0.96)] backdrop-blur-xl"
-      />
+    <div className="inline-flex items-center gap-3 rounded-[20px] border border-white/95 bg-white/94 px-4 py-2.5 pr-5 shadow-[0_14px_34px_-14px_rgba(4,47,46,0.42),inset_0_1px_0_rgba(255,255,255,1)]">
       <div
         ref={logoRef}
-        className={`relative z-10 shrink-0 ${showRealLogo ? "opacity-100" : "opacity-0"}`}
+        className={`shrink-0 ${showRealLogo ? "opacity-100" : "opacity-0"}`}
       >
         <BrandMark
           size={logoSize}
           className="transition-transform duration-300 hover:scale-[1.04]"
         />
       </div>
-      <motion.div
-        initial={false}
-        animate={contentReady ? { opacity: 1, x: 0 } : { opacity: 0, x: -8 }}
-        transition={{ duration: 0.42, delay: 0.12, ease: EASE_OUT_EXPO }}
-        className="relative z-10 flex items-center gap-3 text-left"
-      >
+      <div className="flex items-center gap-3 text-left">
         <span aria-hidden="true" className="h-7 w-px bg-[#0F766E]/20" />
         <div className="space-y-0.5">
           <p className="text-xs font-semibold tracking-tight text-[#0F766E]">
@@ -203,7 +179,7 @@ function BrandLockupPlaque({
             Suara &amp; Foto Nota Otomatis
           </p>
         </div>
-      </motion.div>
+      </div>
     </div>
   );
 }
@@ -235,7 +211,7 @@ function LoginFormContent() {
     !hasShownAuthSplash && !hasAuthNoticeParam ? "playing" : "done",
   );
 
-  // Sinkronkan target pendaratan logo Splash agar presisi baik di Desktop (>=768px) maupun Mobile (<768px).
+  // Sinkronkan target pendaratan logo Splash secara presisi untuk Desktop (>=768px) maupun Mobile (<768px).
   useIsomorphicLayoutEffect(() => {
     const syncActiveAnchor = () => {
       const desktopEl = desktopBrandAnchorRef.current;
@@ -251,9 +227,8 @@ function LoginFormContent() {
     return () => window.removeEventListener("resize", syncActiveAnchor);
   }, []);
 
-  const handleDockStart = useCallback(() => {
-    setSplashPhase((prev) => (prev === "playing" ? "docking" : prev));
-  }, []);
+  // Tidak memicu setState di tengah penerbangan logo agar 60/120fps bebas jank/re-render.
+  const handleDockStart = useCallback(() => { }, []);
 
   const handleLogoLanded = useCallback(() => {
     setSplashPhase((prev) => (prev === "done" ? "done" : "landed"));
@@ -410,7 +385,6 @@ function LoginFormContent() {
   const isRegister = mode === "register";
   const isDisabled = submitting || googleLoading || cooldownSeconds > 0;
   const showSplashOverlay = splashPhase !== "done";
-  const contentReady = splashPhase !== "playing";
   const showRealLogo = splashPhase === "landed" || splashPhase === "done";
 
   return (
@@ -426,81 +400,51 @@ function LoginFormContent() {
 
       <main
         aria-hidden={splashPhase === "playing"}
-        className="relative flex min-h-dvh flex-col items-center justify-center overflow-x-clip bg-[#EEF4F2] px-3.5 py-5 sm:px-6 sm:py-8"
+        className="relative flex min-h-dvh flex-col items-center justify-center overflow-x-clip bg-[#EFF4F2] px-3.5 py-5 sm:px-6 sm:py-8"
       >
-        {/* Latar belakang ambien bertema pakaian laundry + lapisan kaca buram elegan */}
+        {/* Latar atmosfer terang studio laundry bebas live Gaussian blur (0ms GPU overhead, mulus di semua perangkat) */}
         <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
-          <motion.img
-            src={LOGIN_LAUNDRY_IMAGE}
-            alt=""
-            decoding="async"
-            initial={false}
-            animate={{
-              opacity: isRegister ? 0 : 0.42,
-              scale: isRegister ? 1.14 : 1.08,
-            }}
-            transition={SLIDER_TRANSITION}
-            className="absolute inset-0 h-full w-full object-cover blur-2xl"
-          />
-          <motion.img
-            src={REGISTER_LAUNDRY_IMAGE}
-            alt=""
-            decoding="async"
-            initial={false}
-            animate={{
-              opacity: isRegister ? 0.46 : 0,
-              scale: isRegister ? 1.08 : 1.14,
-            }}
-            transition={SLIDER_TRANSITION}
-            className="absolute inset-0 h-full w-full object-cover blur-2xl"
-          />
-          {/* Tabir gradien terang teal-ivory agar Glassmorphism terasa mewah, bersih, dan nyaman di mata */}
-          <div className="absolute inset-0 bg-gradient-to-br from-[#F7F9F7]/84 via-[#ECF6F3]/74 to-[#DCECE8]/82" />
           <div
-            className="absolute -top-28 -left-24 h-80 w-80 rounded-full opacity-55 blur-3xl"
-            style={{ background: "radial-gradient(circle, rgba(15, 118, 110, 0.22) 0%, transparent 72%)" }}
+            className="auth-slider-photo absolute inset-0"
+            style={{
+              opacity: isRegister ? 0 : 1,
+              backgroundImage:
+                "radial-gradient(ellipse 68% 60% at 14% 16%, rgba(15, 118, 110, 0.14) 0%, transparent 65%), radial-gradient(ellipse 64% 58% at 86% 84%, rgba(20, 184, 166, 0.13) 0%, transparent 66%), linear-gradient(135deg, #F6F9F8 0%, #EAF3F0 52%, #E1ECE8 100%)",
+            }}
           />
           <div
-            className="absolute -right-24 -bottom-28 h-96 w-96 rounded-full opacity-55 blur-3xl"
-            style={{ background: "radial-gradient(circle, rgba(20, 184, 166, 0.2) 0%, transparent 72%)" }}
+            className="auth-slider-photo absolute inset-0"
+            style={{
+              opacity: isRegister ? 1 : 0,
+              backgroundImage:
+                "radial-gradient(ellipse 68% 60% at 84% 18%, rgba(15, 118, 110, 0.13) 0%, transparent 65%), radial-gradient(ellipse 64% 58% at 16% 84%, rgba(217, 198, 165, 0.22) 0%, transparent 66%), linear-gradient(135deg, #F8F7F3 0%, #EEF4F1 54%, #E3ECE8 100%)",
+            }}
           />
         </div>
 
-        {/* Panggung tunggal Double-Slider tanpa transform pada pembungkus luar agar pendaratan logo Splash 100% presisi */}
+        {/* Panggung tunggal Double-Slider sudah terkomposisi penuh di balik tirai Splash (zero pop/tear saat transisi) */}
         <div className="relative z-10 w-full max-w-[460px] md:max-w-[960px]">
-          {/* Double-Slider Glassmorphism Auth Shell */}
-          <motion.section
+          <section
             aria-label="Autentikasi CatatResik"
-            initial={false}
-            animate={{ opacity: contentReady ? 1 : 0 }}
-            transition={{ duration: 0.38, delay: 0.02, ease: EASE_OUT_EXPO }}
             className="auth-glass-shell relative w-full overflow-hidden rounded-[26px] md:rounded-[30px]"
           >
             {/* Header Visual Glassmorphism + Logo Terintegrasi khusus Mobile & Tablet kecil (< 768px) */}
             <div className="relative min-h-[256px] w-full overflow-hidden md:hidden">
-              <motion.img
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
                 src={LOGIN_LAUNDRY_IMAGE}
                 alt="Tumpukan handuk dan pakaian laundry rapi"
                 decoding="async"
-                initial={false}
-                animate={{
-                  opacity: isRegister ? 0 : 1,
-                  scale: isRegister ? 1.08 : 1.01,
-                }}
-                transition={SLIDER_TRANSITION}
-                className="absolute inset-0 h-full w-full object-cover object-center"
+                className="auth-slider-photo absolute inset-0 h-full w-full object-cover object-center"
+                style={{ opacity: isRegister ? 0 : 1 }}
               />
-              <motion.img
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
                 src={REGISTER_LAUNDRY_IMAGE}
                 alt="Pakaian linen terlipat dan keranjang handuk laundry"
                 decoding="async"
-                initial={false}
-                animate={{
-                  opacity: isRegister ? 1 : 0,
-                  scale: isRegister ? 1.01 : 1.08,
-                }}
-                transition={SLIDER_TRANSITION}
-                className="absolute inset-0 h-full w-full object-cover object-center"
+                className="auth-slider-photo absolute inset-0 h-full w-full object-cover object-center"
+                style={{ opacity: isRegister ? 1 : 0 }}
               />
               <div
                 aria-hidden="true"
@@ -513,37 +457,53 @@ function LoginFormContent() {
                   <BrandLockupPlaque
                     logoRef={mobileBrandAnchorRef}
                     logoSize={46}
-                    contentReady={contentReady}
                     showRealLogo={showRealLogo}
                   />
                 </div>
 
-                <div className="text-center">
-                  <AnimatePresence mode="wait" initial={false}>
-                    <motion.div
-                      key={`mobile-hero-${mode}`}
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
-                    >
-                      <h2 className="text-lg font-bold tracking-tight text-white">
-                        {isRegister ? "Siapkan Akun Toko Anda" : "Catat Cucian Lebih Cepat"}
-                      </h2>
-                      <p className="mt-1 text-xs leading-relaxed text-white/85">
-                        {isRegister
-                          ? "Otomatis siap dengan 6 preset harga standar laundry."
-                          : "Suara, foto nota, anti omzet ganda QRIS, & tutup kas."}
-                      </p>
-                    </motion.div>
-                  </AnimatePresence>
+                {/* Teks judul bertumpuk GPU (tanpa unmount/mount) */}
+                <div className="grid text-center">
+                  <div
+                    aria-hidden={isRegister}
+                    className="auth-slider-copy col-start-1 row-start-1"
+                    style={{
+                      opacity: isRegister ? 0 : 1,
+                      transform: isRegister
+                        ? "translate3d(-14px, 0, 0)"
+                        : "translate3d(0px, 0, 0)",
+                    }}
+                  >
+                    <h2 className="text-lg font-bold tracking-tight text-white">
+                      Catat Cucian Lebih Cepat
+                    </h2>
+                    <p className="mt-1 text-xs leading-relaxed text-white/85">
+                      Suara, foto nota, anti omzet ganda QRIS, &amp; tutup kas.
+                    </p>
+                  </div>
+                  <div
+                    aria-hidden={!isRegister}
+                    className="auth-slider-copy col-start-1 row-start-1"
+                    style={{
+                      opacity: isRegister ? 1 : 0,
+                      transform: isRegister
+                        ? "translate3d(0px, 0, 0)"
+                        : "translate3d(14px, 0, 0)",
+                    }}
+                  >
+                    <h2 className="text-lg font-bold tracking-tight text-white">
+                      Siapkan Akun Toko Anda
+                    </h2>
+                    <p className="mt-1 text-xs leading-relaxed text-white/85">
+                      Otomatis siap dengan 6 preset harga standar laundry.
+                    </p>
+                  </div>
                 </div>
 
-                {/* Switcher Glassmorphism Masuk | Daftar Baru (Mobile) */}
+                {/* Switcher Masuk | Daftar Baru (Mobile) */}
                 <div
                   role="tablist"
                   aria-label="Pilih masuk atau daftar akun"
-                  className="grid grid-cols-2 rounded-full border border-white/30 bg-[#042F2E]/45 p-1 backdrop-blur-md"
+                  className="grid grid-cols-2 rounded-full border border-white/35 bg-[#042F2E]/55 p-1"
                 >
                   {(
                     [
@@ -579,49 +539,38 @@ function LoginFormContent() {
             </div>
 
             {/* Area Double-Slider Utama (1 kolom di HP, 2 kolom 50/50 di Tablet/Desktop >= 768px) */}
-            <div className="relative grid grid-cols-1 md:min-h-[632px] md:grid-cols-2">
+            <div className="relative grid grid-cols-1 md:min-h-[636px] md:grid-cols-2">
               {/* ================= PANEL KIRI: FORM MASUK (LOGIN) ================= */}
               <div
                 aria-hidden={isRegister}
                 inert={isRegister ? true : undefined}
                 className={`relative overflow-hidden ${isRegister ? "hidden md:flex" : "flex"} flex-col justify-center`}
               >
-                {/* Gambar latar lembut bertema pakaian laundry di balik permukaan kaca Form Masuk */}
+                {/* Gambar pakaian laundry lembut di balik tabir kaca terang Form Masuk (zero live blur) */}
                 <div aria-hidden="true" className="pointer-events-none absolute inset-0">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={LOGIN_LAUNDRY_IMAGE}
                     alt=""
                     decoding="async"
-                    className="h-full w-full scale-105 object-cover object-bottom opacity-[0.14] blur-[2px]"
+                    className="h-full w-full object-cover object-bottom opacity-[0.13]"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-br from-white/86 via-white/78 to-[#F0FDFA]/82 backdrop-blur-xl" />
+                  <div className="absolute inset-0 bg-gradient-to-br from-white/92 via-white/88 to-[#F0FDFA]/90" />
                 </div>
 
-                <motion.div
-                  initial={false}
-                  animate={{
+                <div
+                  className="auth-slider-form relative z-10 flex h-full flex-col justify-center p-5 sm:p-6 md:p-8 lg:p-10"
+                  style={{
                     opacity: isRegister ? 0 : 1,
-                    x: isRegister ? 28 : 0,
+                    transform: isRegister
+                      ? "translate3d(24px, 0, 0)"
+                      : "translate3d(0px, 0, 0)",
                   }}
-                  transition={SLIDER_TRANSITION}
-                  className="relative z-10 flex h-full flex-col justify-center p-5 sm:p-6 md:p-8 lg:p-10"
                 >
                   <div className="mb-5 space-y-1">
-                    {contentReady ? (
-                      <SplitWords
-                        key="login-heading-ready"
-                        as="h1"
-                        immediate
-                        delay={0.14}
-                        text="Masuk ke CatatResik"
-                        className="text-2xl font-bold tracking-tight text-[#111827] sm:text-[26px]"
-                      />
-                    ) : (
-                      <h1 className="text-2xl font-bold tracking-tight text-[#111827] opacity-0 sm:text-[26px]">
-                        Masuk ke CatatResik
-                      </h1>
-                    )}
+                    <h1 className="text-2xl font-bold tracking-tight text-[#111827] sm:text-[26px]">
+                      Masuk ke CatatResik
+                    </h1>
                     <p className="text-xs leading-relaxed text-[#525B65] sm:text-[13px]">
                       Lanjutkan pencatatan cucian, arsip bukti nota, dan tutup kas toko Anda.
                     </p>
@@ -728,7 +677,7 @@ function LoginFormContent() {
                       Daftar Baru
                     </button>
                   </p>
-                </motion.div>
+                </div>
               </div>
 
               {/* ================= PANEL KANAN: FORM DAFTAR (REGISTER) ================= */}
@@ -737,26 +686,26 @@ function LoginFormContent() {
                 inert={!isRegister ? true : undefined}
                 className={`relative overflow-hidden ${isRegister ? "flex" : "hidden md:flex"} flex-col justify-center`}
               >
-                {/* Gambar latar lembut bertema pakaian laundry di balik permukaan kaca Form Daftar */}
+                {/* Gambar pakaian laundry lembut di balik tabir kaca terang Form Daftar (zero live blur) */}
                 <div aria-hidden="true" className="pointer-events-none absolute inset-0">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={REGISTER_LAUNDRY_IMAGE}
                     alt=""
                     decoding="async"
-                    className="h-full w-full scale-105 object-cover object-bottom opacity-[0.16] blur-[2px]"
+                    className="h-full w-full object-cover object-bottom opacity-[0.15]"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-br from-white/86 via-white/78 to-[#F0FDFA]/82 backdrop-blur-xl" />
+                  <div className="absolute inset-0 bg-gradient-to-br from-white/92 via-white/88 to-[#F0FDFA]/90" />
                 </div>
 
-                <motion.div
-                  initial={false}
-                  animate={{
+                <div
+                  className="auth-slider-form relative z-10 flex h-full flex-col justify-center p-5 sm:p-6 md:p-8 lg:p-10"
+                  style={{
                     opacity: isRegister ? 1 : 0,
-                    x: isRegister ? 0 : -28,
+                    transform: isRegister
+                      ? "translate3d(0px, 0, 0)"
+                      : "translate3d(-24px, 0, 0)",
                   }}
-                  transition={SLIDER_TRANSITION}
-                  className="relative z-10 flex h-full flex-col justify-center p-5 sm:p-6 md:p-8 lg:p-10"
                 >
                   <div className="mb-4 space-y-1">
                     <h2 className="text-2xl font-bold tracking-tight text-[#111827] sm:text-[26px]">
@@ -911,45 +860,35 @@ function LoginFormContent() {
                       Masuk Sekarang
                     </button>
                   </p>
-                </motion.div>
+                </div>
               </div>
 
-              {/* ================= DESKTOP SLIDING VISUAL GLASSMORPHISM OVERLAY ================= */}
-              <motion.aside
+              {/* ================= DESKTOP SLIDING VISUAL GLASSMORPHISM OVERLAY (GPU 60/120fps) ================= */}
+              <aside
                 aria-label={isRegister ? "Kembali ke halaman masuk" : "Pindah ke halaman daftar"}
-                initial={false}
-                animate={{ x: isRegister ? "0%" : "100%" }}
-                transition={SLIDER_TRANSITION}
-                className="absolute inset-y-0 left-0 z-20 hidden w-1/2 overflow-hidden border-x border-white/35 shadow-[0_0_54px_rgba(4,47,46,0.28)] md:block"
+                className="auth-slider-overlay absolute inset-y-0 left-0 z-20 hidden w-1/2 overflow-hidden border-x border-white/40 shadow-[0_0_48px_rgba(4,47,46,0.24)] md:block"
+                style={{
+                  transform: isRegister ? "translate3d(0%, 0, 0)" : "translate3d(100%, 0, 0)",
+                }}
               >
-                {/* Foto Pakaian Laundry — Mode Login (Kanan): handuk terlipat & kemeja gantung rapi */}
-                <motion.img
+                {/* Foto Pakaian Laundry — Mode Login (Kanan): pure GPU opacity crossfade */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
                   src={LOGIN_LAUNDRY_IMAGE}
                   alt="Handuk terlipat rapi dan kemeja bersih di studio laundry"
                   decoding="async"
-                  initial={false}
-                  animate={{
-                    opacity: isRegister ? 0 : 1,
-                    scale: isRegister ? 1.09 : 1.01,
-                    x: isRegister ? -20 : 0,
-                  }}
-                  transition={SLIDER_TRANSITION}
-                  className="absolute inset-0 h-full w-full object-cover object-center"
+                  className="auth-slider-photo absolute inset-0 h-full w-full object-cover object-center"
+                  style={{ opacity: isRegister ? 0 : 1 }}
                 />
 
-                {/* Foto Pakaian Laundry — Mode Register (Kiri): pakaian linen & keranjang handuk gulung */}
-                <motion.img
+                {/* Foto Pakaian Laundry — Mode Register (Kiri): pure GPU opacity crossfade */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
                   src={REGISTER_LAUNDRY_IMAGE}
                   alt="Lipatan pakaian linen bersih dan keranjang anyaman handuk laundry"
                   decoding="async"
-                  initial={false}
-                  animate={{
-                    opacity: isRegister ? 1 : 0,
-                    scale: isRegister ? 1.01 : 1.09,
-                    x: isRegister ? 0 : 20,
-                  }}
-                  transition={SLIDER_TRANSITION}
-                  className="absolute inset-0 h-full w-full object-cover object-center"
+                  className="auth-slider-photo absolute inset-0 h-full w-full object-cover object-center"
+                  style={{ opacity: isRegister ? 1 : 0 }}
                 />
 
                 {/* Lapisan scrim deep-teal sinematik + pantulan cahaya kaca halus */}
@@ -962,85 +901,88 @@ function LoginFormContent() {
                   className="absolute inset-0"
                   style={{
                     background:
-                      "radial-gradient(circle at 22% 16%, rgba(255, 255, 255, 0.22) 0%, transparent 52%)",
+                      "radial-gradient(circle at 22% 16%, rgba(255, 255, 255, 0.2) 0%, transparent 52%)",
                   }}
                 />
 
-                {/* Konten Overlay Glassmorphism bersih bergaya editorial yang meluncur sinkron */}
+                {/* Konten Overlay Glassmorphism bersih yang meluncur mulus di GPU */}
                 <div className="relative z-10 flex h-full flex-col justify-between p-7 lg:p-9">
-                  {/* Logo CatatResik terintegrasi langsung di dalam panel Double-Slider (ikut meluncur halus kiri ↔ kanan) */}
+                  {/* Logo CatatResik terintegrasi langsung di dalam panel Double-Slider */}
                   <div className="flex justify-center">
                     <BrandLockupPlaque
                       logoRef={desktopBrandAnchorRef}
                       logoSize={54}
-                      contentReady={contentReady}
                       showRealLogo={showRealLogo}
                     />
                   </div>
 
-                  {/* Kartu Glassmorphism Mengambang Utama */}
-                  <div className="auth-glass-overlay-card my-auto rounded-[24px] px-7 py-8 text-center lg:px-8 lg:py-9">
-                    <AnimatePresence mode="wait" initial={false}>
-                      {!isRegister ? (
-                        <motion.div
-                          key="overlay-login-cta"
-                          initial={{ opacity: 0, x: 18 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          exit={{ opacity: 0, x: -18 }}
-                          transition={{ duration: 0.34, ease: EASE_OUT_EXPO }}
-                          className="space-y-4"
-                        >
-                          <h2 className="text-[27px] font-bold leading-tight tracking-tight text-white lg:text-[31px]">
-                            Mulai Rapikan Buku Kas Anda
-                          </h2>
-                          <div aria-hidden="true" className="mx-auto h-px w-10 bg-white/35" />
-                          <p className="mx-auto max-w-[270px] text-[13.5px] leading-relaxed text-white/88">
-                            Belum punya akun toko? Daftar sekarang untuk mencatat pesanan lewat suara &amp;
-                            foto nota hingga tutup kas harian.
-                          </p>
+                  {/* Kartu Glassmorphism Mengambang Utama — kedua teks tetap terpasang (zero unmount jank) */}
+                  <div className="auth-glass-overlay-card my-auto grid rounded-[24px] px-7 py-8 text-center lg:px-8 lg:py-9">
+                    <div
+                      aria-hidden={isRegister}
+                      inert={isRegister ? true : undefined}
+                      className={`auth-slider-copy col-start-1 row-start-1 space-y-4 ${isRegister ? "pointer-events-none" : "pointer-events-auto"
+                        }`}
+                      style={{
+                        opacity: isRegister ? 0 : 1,
+                        transform: isRegister
+                          ? "translate3d(-22px, 0, 0)"
+                          : "translate3d(0px, 0, 0)",
+                      }}
+                    >
+                      <h2 className="text-[27px] font-bold leading-tight tracking-tight text-white lg:text-[31px]">
+                        Mulai Rapikan Buku Kas Anda
+                      </h2>
+                      <div aria-hidden="true" className="mx-auto h-px w-10 bg-white/35" />
+                      <p className="mx-auto max-w-[270px] text-[13.5px] leading-relaxed text-white/88">
+                        Belum punya akun toko? Daftar sekarang untuk mencatat pesanan lewat suara &amp;
+                        foto nota hingga tutup kas harian.
+                      </p>
 
-                          <div className="pt-2.5">
-                            <button
-                              type="button"
-                              onClick={() => handleModeSwitch("register")}
-                              className="auth-glass-pill group inline-flex min-h-[48px] min-w-[200px] items-center justify-center gap-2 rounded-full px-7 text-sm font-semibold text-white"
-                            >
-                              <span>Daftar Baru</span>
-                              <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
-                            </button>
-                          </div>
-                        </motion.div>
-                      ) : (
-                        <motion.div
-                          key="overlay-register-cta"
-                          initial={{ opacity: 0, x: -18 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          exit={{ opacity: 0, x: 18 }}
-                          transition={{ duration: 0.34, ease: EASE_OUT_EXPO }}
-                          className="space-y-4"
+                      <div className="pt-2.5">
+                        <button
+                          type="button"
+                          onClick={() => handleModeSwitch("register")}
+                          className="auth-glass-pill group inline-flex min-h-[48px] min-w-[200px] items-center justify-center gap-2 rounded-full px-7 text-sm font-semibold text-white"
                         >
-                          <h2 className="text-[27px] font-bold leading-tight tracking-tight text-white lg:text-[31px]">
-                            Sudah Punya Akun Toko?
-                          </h2>
-                          <div aria-hidden="true" className="mx-auto h-px w-10 bg-white/35" />
-                          <p className="mx-auto max-w-[270px] text-[13.5px] leading-relaxed text-white/88">
-                            Masuk kembali ke ruang kasir Anda untuk memantau antrean cucian, tagihan belum
-                            bayar, arsip foto struk, dan saldo laci tunai.
-                          </p>
+                          <span>Daftar Baru</span>
+                          <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+                        </button>
+                      </div>
+                    </div>
 
-                          <div className="pt-2.5">
-                            <button
-                              type="button"
-                              onClick={() => handleModeSwitch("login")}
-                              className="auth-glass-pill group inline-flex min-h-[48px] min-w-[200px] items-center justify-center gap-2 rounded-full px-7 text-sm font-semibold text-white"
-                            >
-                              <ArrowLeft className="h-4 w-4 transition-transform duration-200 group-hover:-translate-x-1" />
-                              <span>Masuk Sekarang</span>
-                            </button>
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
+                    <div
+                      aria-hidden={!isRegister}
+                      inert={!isRegister ? true : undefined}
+                      className={`auth-slider-copy col-start-1 row-start-1 space-y-4 ${isRegister ? "pointer-events-auto" : "pointer-events-none"
+                        }`}
+                      style={{
+                        opacity: isRegister ? 1 : 0,
+                        transform: isRegister
+                          ? "translate3d(0px, 0, 0)"
+                          : "translate3d(22px, 0, 0)",
+                      }}
+                    >
+                      <h2 className="text-[27px] font-bold leading-tight tracking-tight text-white lg:text-[31px]">
+                        Sudah Punya Akun Toko?
+                      </h2>
+                      <div aria-hidden="true" className="mx-auto h-px w-10 bg-white/35" />
+                      <p className="mx-auto max-w-[270px] text-[13.5px] leading-relaxed text-white/88">
+                        Masuk kembali ke ruang kasir Anda untuk memantau antrean cucian, tagihan belum
+                        bayar, arsip foto struk, dan saldo laci tunai.
+                      </p>
+
+                      <div className="pt-2.5">
+                        <button
+                          type="button"
+                          onClick={() => handleModeSwitch("login")}
+                          className="auth-glass-pill group inline-flex min-h-[48px] min-w-[200px] items-center justify-center gap-2 rounded-full px-7 text-sm font-semibold text-white"
+                        >
+                          <ArrowLeft className="h-4 w-4 transition-transform duration-200 group-hover:-translate-x-1" />
+                          <span>Masuk Sekarang</span>
+                        </button>
+                      </div>
+                    </div>
                   </div>
 
                   {/* Catatan kaki tipis dan tenang */}
@@ -1048,9 +990,9 @@ function LoginFormContent() {
                     Dirancang untuk operasional meja kasir UMKM laundry harian.
                   </p>
                 </div>
-              </motion.aside>
+              </aside>
             </div>
-          </motion.section>
+          </section>
         </div>
       </main>
     </>

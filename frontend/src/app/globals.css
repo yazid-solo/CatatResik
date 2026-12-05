@@ -144,53 +144,55 @@ textarea:focus-visible {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Permukaan Glassmorphism khusus halaman Masuk & Daftar (elegan, terang, presisi) */
+/* Permukaan Glassmorphism khusus halaman Masuk & Daftar — dioptimalkan GPU (zero nested backdrop-filter) */
 .auth-glass-shell {
-  background: rgba(255, 255, 255, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.96);
   box-shadow:
-    0 28px 72px -26px rgba(6, 78, 71, 0.22),
-    0 8px 24px -10px rgba(15, 23, 42, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(22px) saturate(140%);
-  -webkit-backdrop-filter: blur(22px) saturate(140%);
+    0 28px 68px -28px rgba(6, 78, 71, 0.22),
+    0 10px 26px -12px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
 }
 
+/* Satu-satunya lapisan backdrop-filter di atas foto laundry (single-pass blur 10px, bebas glitch/lag) */
 .auth-glass-overlay-card {
   background: linear-gradient(145deg,
-      rgba(255, 255, 255, 0.19) 0%,
-      rgba(6, 78, 71, 0.34) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.32);
+      rgba(255, 255, 255, 0.18) 0%,
+      rgba(5, 62, 57, 0.44) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.34);
   box-shadow:
-    0 24px 48px -18px rgba(4, 38, 35, 0.5),
-    inset 0 1px 0 rgba(255, 255, 255, 0.38);
-  backdrop-filter: blur(14px) saturate(145%);
-  -webkit-backdrop-filter: blur(14px) saturate(145%);
-}
-
-.auth-glass-pill {
-  background: rgba(255, 255, 255, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.62);
-  box-shadow:
-    0 10px 24px -10px rgba(4, 38, 35, 0.42),
-    inset 0 1px 0 rgba(255, 255, 255, 0.42);
+    0 22px 44px -18px rgba(4, 38, 35, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.4);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
+}
+
+/* Tombol kaca pil di dalam overlay tanpa nested backdrop-filter agar anti-tear saat slide */
+.auth-glass-pill {
+  background: linear-gradient(180deg,
+      rgba(255, 255, 255, 0.24) 0%,
+      rgba(255, 255, 255, 0.14) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow:
+    0 10px 22px -10px rgba(4, 38, 35, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.48);
   transition:
     transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 200ms ease,
-    border-color 200ms ease,
-    box-shadow 200ms ease;
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .auth-glass-pill:hover {
     transform: translateY(-1.5px);
-    background: rgba(255, 255, 255, 0.28);
-    border-color: rgba(255, 255, 255, 0.9);
+    background: linear-gradient(180deg,
+        rgba(255, 255, 255, 0.36) 0%,
+        rgba(255, 255, 255, 0.22) 100%);
+    border-color: rgba(255, 255, 255, 0.94);
     box-shadow:
-      0 14px 30px -10px rgba(4, 38, 35, 0.52),
-      inset 0 1px 0 rgba(255, 255, 255, 0.6);
+      0 14px 28px -10px rgba(4, 38, 35, 0.48),
+      inset 0 1px 0 rgba(255, 255, 255, 0.65);
   }
 }
 
@@ -198,12 +200,46 @@ textarea:focus-visible {
   transform: scale(0.975);
 }
 
+/* Transisi GPU compositor-thread murni untuk Double-Slider (60/120fps tanpa main-thread jank) */
+.auth-slider-overlay {
+  transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+  backface-visibility: hidden;
+  contain: layout paint;
+}
+
+.auth-slider-photo {
+  transition: opacity 540ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity;
+  backface-visibility: hidden;
+}
+
+.auth-slider-form {
+  transition:
+    transform 560ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+}
+
+.auth-slider-copy {
+  transition:
+    transform 480ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+}
+
 @media (prefers-reduced-motion: reduce) {
 
   .ledger-card,
   .press-feedback,
-  .auth-glass-pill {
-    transition: none;
+  .auth-glass-pill,
+  .auth-slider-overlay,
+  .auth-slider-photo,
+  .auth-slider-form,
+  .auth-slider-copy {
+    transition: none !important;
   }
 
   .ledger-card-interactive:hover,
