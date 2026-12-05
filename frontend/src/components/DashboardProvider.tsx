@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { CameraCaptureModal } from "@/components/CameraCaptureModal";
 import { ConfirmationSheet, type PendingExtraction } from "@/components/ConfirmationSheet";
 import { WhatsAppMenuModal } from "@/components/WhatsAppMenuModal";
 import { ApiError, extractMedia, getAuthMe, getReportSummary } from "@/lib/api-client";
@@ -50,6 +51,8 @@ interface DashboardContextValue {
   triggerRefresh: () => void;
   handleAudioRecorded: (blob: Blob, filename: string) => Promise<void>;
   handlePhotoSelected: (photo: CompressedImageResult) => Promise<void>;
+  openCameraModal: () => void;
+  cancelExtraction: () => void;
   setCaptureErrorMessage: (message: string) => void;
   openWhatsAppModal: (tx: Transaction, initialTemplate?: WaTemplateId) => void;
   showSmartToast: (toast: Omit<SmartToastState, "id">) => void;
@@ -82,6 +85,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const [extractCooldownSeconds, setExtractCooldownSeconds] = useState(0);
   const [captureError, setCaptureError] = useState<string | null>(null);
   const [pendingExtraction, setPendingExtraction] = useState<PendingExtraction | null>(null);
+  const [cameraModalOpen, setCameraModalOpen] = useState(false);
 
   const [waModalTx, setWaModalTx] = useState<Transaction | null>(null);
   const [waModalTemplate, setWaModalTemplate] = useState<WaTemplateId | undefined>(undefined);
@@ -90,6 +94,8 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const toastTimerRef = useRef<number | null>(null);
   const progressTimersRef = useRef<number[]>([]);
   const extractingBusyRef = useRef(false);
+  const extractAbortRef = useRef<AbortController | null>(null);
+  const extractTimedOutRef = useRef(false);
   const pendingImageUrlRef = useRef<string | null>(null);
 
   const clearProgressTimers = useCallback(() => {
@@ -181,6 +187,8 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     return () => {
       clearProgressTimers();
+      extractAbortRef.current?.abort();
+      extractAbortRef.current = null;
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
       }
@@ -190,6 +198,12 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       }
     };
   }, [clearProgressTimers]);
+
+  const cancelExtraction = useCallback(() => {
+    extractTimedOutRef.current = false;
+    extractAbortRef.current?.abort();
+    extractAbortRef.current = null;
+  }, []);
 
   const startTransparentProgress = useCallback(
     (mode: "audio" | "photo", initialLabel: string) => {
@@ -214,7 +228,19 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         });
       }, 2400);
 
-      progressTimersRef.current = [t1, t2];
+      const t3 = window.setTimeout(() => {
+        setExtracting({
+          mode,
+          stepLabel: "Server AI sedang antre, menunggu respons...",
+        });
+      }, 8000);
+
+      const tTimeout = window.setTimeout(() => {
+        extractTimedOutRef.current = true;
+        extractAbortRef.current?.abort();
+      }, 45_000);
+
+      progressTimersRef.current = [t1, t2, t3, tTimeout];
     },
     [clearProgressTimers, shop?.shop_name],
   );
@@ -223,16 +249,27 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     async (blob: Blob, filename: string) => {
       if (extractingBusyRef.current || extractCooldownSeconds > 0) return;
       extractingBusyRef.current = true;
+      extractTimedOutRef.current = false;
+      const controller = new AbortController();
+      extractAbortRef.current = controller;
       setCaptureError(null);
       startTransparentProgress("audio", "Mengunggah rekaman suara...");
 
       try {
-        const result = await extractMedia(blob, filename);
+        const result = await extractMedia(blob, filename, undefined, controller.signal);
         setPendingExtraction((prev) => {
           revokePendingImage(prev);
           return { extraction: result, imageFile: null };
         });
       } catch (err: unknown) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          if (extractTimedOutRef.current) {
+            setCaptureError(
+              "Proses pembacaan AI terlalu lama (>45 detik). Server AI mungkin sedang sibuk, silakan coba lagi.",
+            );
+          }
+          return;
+        }
         if (err instanceof ApiError) {
           setCaptureError(err.message);
           if (err.status === 429 && err.retryAfterSeconds) {
@@ -245,6 +282,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         }
       } finally {
         extractingBusyRef.current = false;
+        extractAbortRef.current = null;
         clearProgressTimers();
         setExtracting(null);
       }
@@ -259,11 +297,14 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         return;
       }
       extractingBusyRef.current = true;
+      extractTimedOutRef.current = false;
+      const controller = new AbortController();
+      extractAbortRef.current = controller;
       setCaptureError(null);
       startTransparentProgress("photo", `Mengunggah foto (${formatFileSize(photo.bytes)})...`);
 
       try {
-        const result = await extractMedia(photo.blob, photo.filename);
+        const result = await extractMedia(photo.blob, photo.filename, undefined, controller.signal);
         pendingImageUrlRef.current = photo.previewUrl;
         setPendingExtraction((prev) => {
           revokePendingImage(prev);
@@ -271,6 +312,14 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         });
       } catch (err: unknown) {
         URL.revokeObjectURL(photo.previewUrl);
+        if (err instanceof DOMException && err.name === "AbortError") {
+          if (extractTimedOutRef.current) {
+            setCaptureError(
+              "Proses pembacaan foto terlalu lama (>45 detik). Server AI mungkin sedang sibuk, silakan coba lagi.",
+            );
+          }
+          return;
+        }
         if (err instanceof ApiError) {
           setCaptureError(err.message);
           if (err.status === 429 && err.retryAfterSeconds) {
@@ -283,12 +332,19 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         }
       } finally {
         extractingBusyRef.current = false;
+        extractAbortRef.current = null;
         clearProgressTimers();
         setExtracting(null);
       }
     },
     [clearProgressTimers, extractCooldownSeconds, revokePendingImage, startTransparentProgress],
   );
+
+  const openCameraModal = useCallback(() => {
+    if (extractingBusyRef.current || extractCooldownSeconds > 0) return;
+    setCaptureError(null);
+    setCameraModalOpen(true);
+  }, [extractCooldownSeconds]);
 
   const openWhatsAppModal = useCallback((tx: Transaction, initialTemplate?: WaTemplateId) => {
     setWaModalTx(tx);
@@ -305,11 +361,12 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const handleRetryInput = useCallback(
     (mode: "audio" | "photo") => {
       handleCloseSheet();
+      if (mode === "photo") {
+        setCameraModalOpen(true);
+        return;
+      }
       showSmartToast({
-        message:
-          mode === "audio"
-            ? "Silakan tekan Rekam Suara untuk mengulang."
-            : "Silakan pilih Foto Nota lagi.",
+        message: "Silakan tekan Rekam Suara untuk mengulang.",
       });
     },
     [handleCloseSheet, showSmartToast],
@@ -367,6 +424,8 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     triggerRefresh,
     handleAudioRecorded,
     handlePhotoSelected,
+    openCameraModal,
+    cancelExtraction,
     setCaptureErrorMessage: setCaptureError,
     openWhatsAppModal,
     showSmartToast,
@@ -376,6 +435,13 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   return (
     <DashboardContext.Provider value={value}>
       {children}
+
+      {/* Modal Kamera Langsung (getUserMedia + kompresi Canvas < 500 KB) */}
+      <CameraCaptureModal
+        open={cameraModalOpen}
+        onClose={() => setCameraModalOpen(false)}
+        onPhotoReady={handlePhotoSelected}
+      />
 
       {/* Bottom Sheet Konfirmasi 1-Tap (Global untuk Mobile & Desktop) */}
       <ConfirmationSheet
