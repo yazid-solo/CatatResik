@@ -4,17 +4,20 @@ import gsap from "gsap";
 import { ArrowRight } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 
-import { LaundryBubblesBackground } from "@/components/LaundryBubblesBackground";
-
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 const TAGLINE_WORDS = ["Buku", "Kas", "Digital", "UMKM", "Laundry"];
 
+/** Batas pengaman mutlak (ms) agar Splash tidak pernah macet meski tab sempat di-throttle browser. */
+const SPLASH_WATCHDOG_MS = 4_200;
+
 interface AuthSplashScreenProps {
-  /** Ref kontainer logo tujuan (`BrandMark`) di bagian atas halaman Masuk/Daftar. */
-  targetLogoRef: RefObject<HTMLDivElement | null>;
-  /** Dipanggil saat logo mulai terbang masuk menuju slot logo atas (halaman auth mulai muncul). */
+  /** Fungsi/ref untuk mengambil kontainer logo tujuan (`BrandMark`) yang sedang aktif (Desktop/Mobile). */
+  getTargetLogoEl: () => HTMLDivElement | null;
+  /** Ref pembungkus kartu Double-Slider agar diungkap mulus di GPU tanpa memicu React re-render saat terbang. */
+  cardContainerRef: RefObject<HTMLDivElement | null>;
+  /** Dipanggil saat logo mulai terbang masuk menuju slot logo di dalam kartu Masuk/Daftar. */
   onDockStart: () => void;
   /** Dipanggil tepat saat logo mendarat presisi di atas `BrandMark` (siap tampilkan logo asli). */
   onLogoLanded: () => void;
@@ -29,15 +32,15 @@ interface AuthSplashScreenProps {
 
 /**
  * Splash Screen pembuka dengan transisi Shared-Element Logo Docking (`GSAP FLIP`):
- * 1. Seluruh lapisan awal tersembunyi sejak frame SSR (bebas kedip/potongan hidrasi).
- * 2. Satu timeline `GSAP` mengalir mulus (~1,28 dtk): halo -> karakter -> tablet & 2 garis nota
- *    tergambar -> kedipan mata -> CatatResik -> tagline per kata -> pita progres tuntas.
- * 3. Tanpa menghilang tiba-tiba, latar splash menipis transparan sementara logo CatatResik
- *    terbang & mengecil presisi (`getBoundingClientRect`) tepat masuk ke slot logo bagian atas
- *    halaman Masuk/Daftar, sambil seluruh konten halaman muncul halus mengitarinya.
+ * 1. Berbagi SATU lapisan `<LaundryBubblesBackground />` dengan halaman Masuk/Daftar (bebas duplikasi layer GPU).
+ * 2. Animasi vektor bebas filter SVG berat per-frame (zero CPU re-blur), lalu bertukar ke tekstur SVG statis
+ *    tepat sebelum terbang menuju `BrandLockupPlaque` di jalur GPU compositor 60/120fps.
+ * 3. Aman terhadap React 19 Strict Mode (reset ref pada setiap siklus mount) & dilengkapi watchdog pengaman
+ *    agar tidak pernah macet pada perangkat lambat maupun perpindahan tab.
  */
 export function AuthSplashScreen({
-  targetLogoRef,
+  getTargetLogoEl,
+  cardContainerRef,
   onDockStart,
   onLogoLanded,
   onComplete,
@@ -47,15 +50,42 @@ export function AuthSplashScreen({
   const logoFlightRef = useRef<HTMLDivElement | null>(null);
   const introTlRef = useRef<gsap.core.Timeline | null>(null);
   const dockTlRef = useRef<gsap.core.Timeline | null>(null);
+  const watchdogRef = useRef<number | null>(null);
   const dockingStartedRef = useRef(false);
   const completedRef = useRef(false);
 
-  const callbacksRef = useRef({ onDockStart, onLogoLanded, onComplete });
-  callbacksRef.current = { onDockStart, onLogoLanded, onComplete };
+  const callbacksRef = useRef({
+    getTargetLogoEl,
+    onDockStart,
+    onLogoLanded,
+    onComplete,
+  });
+  callbacksRef.current = {
+    getTargetLogoEl,
+    onDockStart,
+    onLogoLanded,
+    onComplete,
+  };
+
+  const clearWatchdog = () => {
+    if (watchdogRef.current !== null) {
+      window.clearTimeout(watchdogRef.current);
+      watchdogRef.current = null;
+    }
+  };
+
+  const revealCardImmediately = () => {
+    const cardEl = cardContainerRef.current;
+    if (!cardEl) return;
+    gsap.killTweensOf(cardEl);
+    gsap.set(cardEl, { clearProps: "opacity,pointerEvents" });
+  };
 
   const finalizeSplash = () => {
     if (completedRef.current) return;
     completedRef.current = true;
+    clearWatchdog();
+    revealCardImmediately();
     callbacksRef.current.onLogoLanded();
     callbacksRef.current.onComplete();
   };
@@ -64,7 +94,6 @@ export function AuthSplashScreen({
     if (dockingStartedRef.current || completedRef.current) return;
     dockingStartedRef.current = true;
 
-    // Hentikan timeline intro & pastikan seluruh bagian logo terlihat penuh saat terbang ke tujuan.
     if (introTlRef.current) {
       introTlRef.current.kill();
       introTlRef.current = null;
@@ -72,7 +101,8 @@ export function AuthSplashScreen({
 
     const stageEl = stageRef.current;
     const sourceEl = logoFlightRef.current;
-    const targetEl = targetLogoRef.current;
+    const cardEl = cardContainerRef.current;
+    const targetEl = callbacksRef.current.getTargetLogoEl();
 
     if (!stageEl || !sourceEl) {
       callbacksRef.current.onDockStart();
@@ -80,10 +110,10 @@ export function AuthSplashScreen({
       return;
     }
 
-    // Izinkan interaksi halaman di bawah segera begitu tirai splash mulai terbuka.
+    // Bebaskan klik ke kartu di bawah begitu transisi docking dimulai.
     stageEl.style.pointerEvents = "none";
 
-    // Tukar inline SVG ber-filter berat ke tekstur raster SVG identik agar terbang pada 60/120fps tanpa pecah/lag.
+    // Tukar inline SVG ke tekstur raster SVG identik agar fase terbang murni 60/120fps di GPU.
     const vectorEl = stageEl.querySelector("[data-splash-vector]") as HTMLElement | null;
     const flightImgEl = stageEl.querySelector("[data-splash-flight-img]") as HTMLImageElement | null;
     if (vectorEl && flightImgEl && flightImgEl.complete && flightImgEl.naturalWidth > 0) {
@@ -98,9 +128,9 @@ export function AuthSplashScreen({
       );
     }
 
-    const fadeOutDur = fast ? 0.2 : 0.28;
-    const flightDur = fast ? 0.44 : 0.62;
-    const backdropDur = fast ? 0.34 : 0.5;
+    const fadeOutDur = fast ? 0.18 : 0.26;
+    const flightDur = fast ? 0.42 : 0.6;
+    const cardRevealDur = fast ? 0.34 : 0.5;
 
     const dockTl = gsap.timeline({
       onComplete: () => {
@@ -109,14 +139,13 @@ export function AuthSplashScreen({
     });
     dockTlRef.current = dockTl;
 
-    // 1. Pudarkan elemen pendamping (halo, tagline, subteks, progres, tombol Lewati) di GPU
+    // 1. Pudarkan elemen pendamping (halo, tagline, subteks, progres, tombol Lewati, grid tipis) di GPU
     dockTl.to(
       stageEl.querySelectorAll(
-        "[data-splash-halo], [data-splash-text-block], [data-splash-progress-wrap], [data-splash-skip]",
+        "[data-splash-halo], [data-splash-text-block], [data-splash-progress-wrap], [data-splash-skip], [data-splash-backdrop]",
       ),
       {
         opacity: 0,
-        y: 8,
         force3D: true,
         duration: fadeOutDur,
         ease: "power2.out",
@@ -124,16 +153,20 @@ export function AuthSplashScreen({
       0,
     );
 
-    // 2. Tirai latar belakang splash menipis mulus menyingkap halaman Double-Slider yang sudah siap di belakangnya
-    dockTl.to(
-      stageEl.querySelectorAll("[data-splash-backdrop]"),
-      {
-        opacity: 0,
-        duration: backdropDur,
-        ease: "power2.inOut",
-      },
-      0.03,
-    );
+    // 2. Ungkap kartu Double-Slider secara halus di GPU tanpa memicu React re-render di tengah penerbangan
+    if (cardEl) {
+      cardEl.style.pointerEvents = "auto";
+      dockTl.fromTo(
+        cardEl,
+        { opacity: 0 },
+        {
+          opacity: 1,
+          duration: cardRevealDur,
+          ease: "power2.out",
+        },
+        0.05,
+      );
+    }
 
     // 3. Hitung koordinat & skala presisi menuju jangkar logo di dalam kartu Masuk/Daftar
     const sourceRect = sourceEl.getBoundingClientRect();
@@ -146,7 +179,6 @@ export function AuthSplashScreen({
         targetRect.top + targetRect.height / 2 - (sourceRect.top + sourceRect.height / 2);
       const scale = targetRect.height / sourceRect.height;
 
-      // Terbangkan tekstur logo tunggal dengan akselerasi GPU murni (zero mid-flight re-render)
       dockTl.to(
         sourceEl,
         {
@@ -188,7 +220,7 @@ export function AuthSplashScreen({
           y: -16,
           scale: 0.88,
           force3D: true,
-          duration: 0.34,
+          duration: 0.32,
           ease: "power3.out",
         },
         0.03,
@@ -199,6 +231,10 @@ export function AuthSplashScreen({
   useIsomorphicLayoutEffect(() => {
     if (typeof window === "undefined") return;
 
+    // Reset flag secara eksplisit di awal effect agar 100% kebal terhadap double-mount React Strict Mode.
+    dockingStartedRef.current = false;
+    completedRef.current = false;
+
     const prefersReducedMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
@@ -207,6 +243,17 @@ export function AuthSplashScreen({
       finalizeSplash();
       return;
     }
+
+    // Watchdog pengaman mutlak agar splash tidak pernah macet meski tab sempat tidak aktif.
+    watchdogRef.current = window.setTimeout(() => {
+      if (!completedRef.current) {
+        if (!dockingStartedRef.current) {
+          launchDockTransition(true);
+        } else {
+          finalizeSplash();
+        }
+      }
+    }, SPLASH_WATCHDOG_MS);
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" || e.key === "Enter" || e.key === " ") {
@@ -239,53 +286,52 @@ export function AuthSplashScreen({
           )
           .to("[data-splash-sub]", { y: 0, opacity: 1, duration: 0.32 }, 0.68)
           .to("[data-splash-skip]", { y: 0, opacity: 1, duration: 0.25 }, 0.3)
-          .to("[data-splash-progress]", { scaleX: 1, duration: 1.2, ease: "power2.inOut" }, 0.04)
+          .to("[data-splash-progress]", { scaleX: 1, duration: 1.18, ease: "power2.inOut" }, 0.04)
           .to({}, { duration: 0.08 });
         return;
       }
 
-      // Fase 1: Koreografi vektor logo utuh (~1,28 dtk) yang langsung menyambung ke Fase 2 (Docking)
+      // Fase 1: Koreografi vektor logo ringan bebas CPU filter (~1,24 dtk) -> langsung menyambung ke Docking
       tl.fromTo(
         "[data-splash-halo]",
-        { scale: 0.78, opacity: 0 },
-        { scale: 1, opacity: 1, duration: 0.54 },
+        { scale: 0.8, opacity: 0 },
+        { scale: 1, opacity: 1, duration: 0.52 },
         0,
       )
         .fromTo(
           "[data-splash-body]",
-          { y: 26, opacity: 0, scale: 0.94, transformOrigin: "50% 100%" },
-          { y: 0, opacity: 1, scale: 1, duration: 0.48 },
+          { y: 24, opacity: 0, scale: 0.94, transformOrigin: "50% 100%" },
+          { y: 0, opacity: 1, scale: 1, duration: 0.46 },
           0.04,
         )
         .fromTo(
           "[data-splash-head]",
-          { y: 20, opacity: 0, scale: 0.88, transformOrigin: "50% 65%" },
-          { y: 0, opacity: 1, scale: 1, duration: 0.5, ease: "back.out(1.45)" },
+          { y: 18, opacity: 0, scale: 0.88, transformOrigin: "50% 65%" },
+          { y: 0, opacity: 1, scale: 1, duration: 0.48, ease: "back.out(1.4)" },
           0.1,
         )
         .fromTo(
           "[data-splash-tablet]",
-          { y: 18, opacity: 0, scale: 0.92, transformOrigin: "50% 70%" },
-          { y: 0, opacity: 1, scale: 1, duration: 0.4 },
+          { y: 16, opacity: 0, scale: 0.92, transformOrigin: "50% 70%" },
+          { y: 0, opacity: 1, scale: 1, duration: 0.38 },
           0.2,
         )
         .fromTo(
           "[data-splash-hands]",
           { y: 12, opacity: 0 },
-          { y: 0, opacity: 1, duration: 0.32 },
+          { y: 0, opacity: 1, duration: 0.3 },
           0.28,
         )
-        // Baris nota tergambar berurutan seiring gerak stylus
         .fromTo(
           "[data-splash-line-1]",
           { scaleX: 0, opacity: 0, transformOrigin: "0% 50%" },
-          { scaleX: 1, opacity: 1, duration: 0.26, ease: "power2.out" },
+          { scaleX: 1, opacity: 1, duration: 0.24, ease: "power2.out" },
           0.38,
         )
         .fromTo(
           "[data-splash-line-2]",
           { scaleX: 0, opacity: 0, transformOrigin: "0% 50%" },
-          { scaleX: 1, opacity: 1, duration: 0.24, ease: "power2.out" },
+          { scaleX: 1, opacity: 1, duration: 0.22, ease: "power2.out" },
           0.5,
         )
         .to(
@@ -302,7 +348,6 @@ export function AuthSplashScreen({
           },
           0.4,
         )
-        // Kedipan ramah mata karakter
         .to(
           "[data-splash-eyes]",
           {
@@ -315,30 +360,28 @@ export function AuthSplashScreen({
           },
           0.62,
         )
-        // Wordmark CatatResik meluncur naik
         .fromTo(
           "[data-splash-word-catat]",
-          { y: 18, opacity: 0 },
-          { y: 0, opacity: 1, duration: 0.4 },
+          { y: 16, opacity: 0 },
+          { y: 0, opacity: 1, duration: 0.38 },
           0.5,
         )
         .fromTo(
           "[data-splash-word-resik]",
-          { y: 18, opacity: 0 },
-          { y: 0, opacity: 1, duration: 0.4 },
+          { y: 16, opacity: 0 },
+          { y: 0, opacity: 1, duration: 0.38 },
           0.58,
         )
-        // Tagline per kata & subteks menyambung dalam timeline tunggal
         .fromTo(
           "[data-splash-tag-word]",
           { yPercent: 110, opacity: 0 },
-          { yPercent: 0, opacity: 1, duration: 0.4, stagger: 0.04 },
+          { yPercent: 0, opacity: 1, duration: 0.38, stagger: 0.04 },
           0.66,
         )
         .fromTo(
           "[data-splash-sub]",
           { y: 8, opacity: 0 },
-          { y: 0, opacity: 1, duration: 0.32 },
+          { y: 0, opacity: 1, duration: 0.3 },
           0.86,
         )
         .fromTo(
@@ -347,17 +390,17 @@ export function AuthSplashScreen({
           { y: 0, opacity: 1, duration: 0.24 },
           0.32,
         )
-        // Pita progres tuntas tepat sebelum logo meluncur masuk ke halaman registrasi
         .fromTo(
           "[data-splash-progress]",
           { scaleX: 0, transformOrigin: "0% 50%" },
-          { scaleX: 1, duration: 1.2, ease: "power2.inOut" },
+          { scaleX: 1, duration: 1.18, ease: "power2.inOut" },
           0.04,
         )
-        .to({}, { duration: 0.08 });
+        .to({}, { duration: 0.06 });
     }, stageRef);
 
     return () => {
+      clearWatchdog();
       window.removeEventListener("keydown", onKeyDown);
       if (dockTlRef.current) {
         dockTlRef.current.kill();
@@ -381,31 +424,30 @@ export function AuthSplashScreen({
       data-lenis-prevent
       className="fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden px-5 select-none"
     >
-      {/* Tirai latar belakang terpisah (dipromosikan ke GPU agar dissolve 60fps tanpa jank) */}
+      {/* Aksen grid & halo lembut transparan (gelembung sabun tunggal tetap terlihat jernih di bawahnya) */}
       <div
         data-splash-backdrop
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[#F7F8F6] will-change-[opacity]"
+        className="pointer-events-none absolute inset-0 will-change-[opacity]"
       >
         <div
-          className="absolute inset-0 opacity-60"
+          className="absolute inset-0 opacity-70"
           style={{
             backgroundImage:
-              "radial-gradient(circle at 50% 42%, rgba(15, 118, 110, 0.08) 0%, rgba(240, 253, 250, 0.45) 38%, rgba(247, 248, 246, 0) 72%)",
+              "radial-gradient(circle at 50% 42%, rgba(240, 253, 250, 0.72) 0%, rgba(247, 248, 246, 0.35) 42%, rgba(247, 248, 246, 0) 74%)",
           }}
         />
         <div
-          className="absolute inset-0 opacity-[0.35]"
+          className="absolute inset-0 opacity-[0.34]"
           style={{
             backgroundImage:
-              "linear-gradient(to right, #E5E7E2 1px, transparent 1px), linear-gradient(to bottom, #E5E7E2 1px, transparent 1px)",
+              "linear-gradient(to right, #DDE5E2 1px, transparent 1px), linear-gradient(to bottom, #DDE5E2 1px, transparent 1px)",
             backgroundSize: "48px 48px",
             maskImage: "radial-gradient(ellipse 68% 58% at 50% 46%, #000 10%, transparent 78%)",
             WebkitMaskImage:
               "radial-gradient(ellipse 68% 58% at 50% 46%, #000 10%, transparent 78%)",
           }}
         />
-        <LaundryBubblesBackground />
       </div>
 
       {/* Tombol Lewati cepat & elegan di kanan atas */}
@@ -430,7 +472,7 @@ export function AuthSplashScreen({
             data-splash-initial
             style={{ opacity: 0 }}
             aria-hidden="true"
-            className="absolute h-48 w-48 rounded-full border border-[#0F766E]/12 bg-[#F0FDFA]/80 sm:h-56 sm:w-56"
+            className="absolute h-48 w-48 rounded-full border border-[#0F766E]/14 bg-[#FFFFFF]/72 sm:h-56 sm:w-56"
           />
 
           {/* Kontainer logo terbang dengan rasio persis 687:761 sama seperti BrandMark */}
@@ -450,7 +492,7 @@ export function AuthSplashScreen({
               />
             ) : (
               <>
-                {/* Tekstur logo ringan (identik 1:1 dengan BrandMark) yang dipakai khusus saat fase terbang 60fps */}
+                {/* Tekstur logo ringan (identik 1:1 dengan BrandMark) khusus saat fase terbang 60/120fps */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   data-splash-flight-img
@@ -458,15 +500,18 @@ export function AuthSplashScreen({
                   alt=""
                   aria-hidden="true"
                   decoding="sync"
+                  fetchPriority="high"
                   style={{ opacity: 0 }}
                   className="pointer-events-none absolute inset-0 block h-full w-full object-contain"
                 />
+                {/* Vektor animasi ringan tanpa <filter> SVG per-frame (zero CPU Gaussian blur) */}
                 <svg
                   data-splash-vector
                   xmlns="http://www.w3.org/2000/svg"
                   viewBox="168 89 687 761"
                   role="img"
                   aria-label="Animasi Logo CatatResik"
+                  style={{ filter: "drop-shadow(0 8px 14px rgba(6, 78, 71, 0.16))" }}
                   className="block h-full w-full overflow-visible"
                 >
                   <defs>
@@ -505,22 +550,6 @@ export function AuthSplashScreen({
                     <clipPath id="sp-bodyClip">
                       <path d="M325 648 C325 520 410 430 512 430 C614 430 698 520 698 648 Z" />
                     </clipPath>
-                    <filter id="sp-glow" x="-60%" y="-60%" width="220%" height="220%">
-                      <feGaussianBlur stdDeviation="7" result="b" />
-                      <feMerge>
-                        <feMergeNode in="b" />
-                        <feMergeNode in="SourceGraphic" />
-                      </feMerge>
-                    </filter>
-                    <filter id="sp-shadow" x="-30%" y="-30%" width="160%" height="170%">
-                      <feDropShadow
-                        dx="0"
-                        dy="16"
-                        stdDeviation="16"
-                        floodColor="#000"
-                        floodOpacity=".28"
-                      />
-                    </filter>
                     <linearGradient
                       id="sp-t1"
                       gradientUnits="userSpaceOnUse"
@@ -546,7 +575,7 @@ export function AuthSplashScreen({
                     </linearGradient>
                   </defs>
 
-                  <g filter="url(#sp-shadow)">
+                  <g>
                     {/* Lapisan 1: Bahu & Badan */}
                     <g data-splash-body data-splash-initial style={{ opacity: 0 }}>
                       <path
@@ -614,7 +643,7 @@ export function AuthSplashScreen({
                       </g>
                     </g>
 
-                    {/* Lapisan 3: Tablet Buku Kas Digital + 2 Baris Nota Menyala */}
+                    {/* Lapisan 3: Tablet Buku Kas Digital + 2 Baris Nota Cerah (bebas feGaussianBlur) */}
                     <g data-splash-tablet data-splash-initial style={{ opacity: 0 }}>
                       <rect x="434" y="465" width="156" height="187" rx="30" fill="url(#sp-bezel)" />
                       <rect x="447" y="478" width="130" height="170" rx="20" fill="url(#sp-screen)" />
@@ -623,7 +652,7 @@ export function AuthSplashScreen({
                         fill="#fff"
                         opacity=".10"
                       />
-                      <g filter="url(#sp-glow)" fill="#7ff5e1">
+                      <g fill="#7ff5e1">
                         <rect
                           data-splash-line-1
                           data-splash-initial

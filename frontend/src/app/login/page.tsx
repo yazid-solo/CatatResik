@@ -10,13 +10,11 @@ import {
   Loader2,
   ShieldCheck,
 } from "lucide-react";
-import { motion } from "motion/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Suspense,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
@@ -34,18 +32,19 @@ import {
   syncSupabaseSession,
 } from "@/lib/api-client";
 import { isApiConfigured, isSupabaseConfigured, resolveAppOrigin } from "@/lib/env";
-import { SPRING_TAB } from "@/lib/motion-presets";
 import { sanitizeNextPath } from "@/lib/security";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type AuthMode = "login" | "register";
 type SplashPhase = "playing" | "landed" | "done";
 
-const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect;
-
 const LOGIN_LAUNDRY_IMAGE = "/images/auth-laundry-login.jpg";
 const REGISTER_LAUNDRY_IMAGE = "/images/auth-laundry-register.jpg";
+const PRELOAD_AUTH_ASSETS = [
+  "/icons/catatresik-logo.svg",
+  LOGIN_LAUNDRY_IMAGE,
+  REGISTER_LAUNDRY_IMAGE,
+] as const;
 
 const INPUT_GLASS_CLASS =
   "auth-input-glass min-h-[46px] w-full rounded-[12px] border border-[#D4DDD9] bg-white/95 px-3.5 text-sm text-[#111827] placeholder:text-[#525B65]/65 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)] focus:border-[#0F766E] focus:bg-white focus:ring-4 focus:ring-[#0F766E]/12 focus:outline-none";
@@ -202,25 +201,35 @@ function LoginFormContent() {
   const hasAuthNoticeParam = Boolean(searchParams.get("reason") || searchParams.get("error"));
   const desktopBrandAnchorRef = useRef<HTMLDivElement | null>(null);
   const mobileBrandAnchorRef = useRef<HTMLDivElement | null>(null);
-  const activeBrandAnchorRef = useRef<HTMLDivElement | null>(null);
+  const cardContainerRef = useRef<HTMLDivElement | null>(null);
   const [splashPhase, setSplashPhase] = useState<SplashPhase>(() =>
     !hasShownAuthSplash && !hasAuthNoticeParam ? "playing" : "done",
   );
 
-  // Sinkronkan target pendaratan logo Splash secara presisi untuk Desktop (>=768px) maupun Mobile (<768px).
-  useIsomorphicLayoutEffect(() => {
-    const syncActiveAnchor = () => {
-      const desktopEl = desktopBrandAnchorRef.current;
-      const mobileEl = mobileBrandAnchorRef.current;
-      if (desktopEl && desktopEl.getBoundingClientRect().width > 0) {
-        activeBrandAnchorRef.current = desktopEl;
-      } else if (mobileEl && mobileEl.getBoundingClientRect().width > 0) {
-        activeBrandAnchorRef.current = mobileEl;
+  // Pra-dekode aset visual logo & foto laundry agar klik pertama Double-Slider bebas jeda decode gambar.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    PRELOAD_AUTH_ASSETS.forEach((src) => {
+      const img = new window.Image();
+      img.decoding = "async";
+      img.src = src;
+      if (typeof img.decode === "function") {
+        img.decode().catch(() => {});
       }
-    };
-    syncActiveAnchor();
-    window.addEventListener("resize", syncActiveAnchor);
-    return () => window.removeEventListener("resize", syncActiveAnchor);
+    });
+  }, []);
+
+  // Ambil target jangkar logo yang aktif tepat saat docking (selalu presisi meski layar di-resize).
+  const getTargetLogoEl = useCallback((): HTMLDivElement | null => {
+    const desktopEl = desktopBrandAnchorRef.current;
+    if (desktopEl && desktopEl.getBoundingClientRect().width > 0) {
+      return desktopEl;
+    }
+    const mobileEl = mobileBrandAnchorRef.current;
+    if (mobileEl && mobileEl.getBoundingClientRect().width > 0) {
+      return mobileEl;
+    }
+    return null;
   }, []);
 
   // Tidak memicu setState di tengah penerbangan logo agar 60/120fps bebas jank/re-render.
@@ -256,7 +265,7 @@ function LoginFormContent() {
   }, [cooldownSeconds]);
 
   const handleModeSwitch = (nextMode: AuthMode) => {
-    if (nextMode === mode) return;
+    if (nextMode === mode || submitting || googleLoading) return;
     setMode(nextMode);
     setErrorMessage(null);
     setInfoMessage(null);
@@ -387,7 +396,8 @@ function LoginFormContent() {
     <>
       {showSplashOverlay && (
         <AuthSplashScreen
-          targetLogoRef={activeBrandAnchorRef}
+          getTargetLogoEl={getTargetLogoEl}
+          cardContainerRef={cardContainerRef}
           onDockStart={handleDockStart}
           onLogoLanded={handleLogoLanded}
           onComplete={handleSplashComplete}
@@ -399,11 +409,10 @@ function LoginFormContent() {
         className="relative flex min-h-dvh flex-col items-center justify-center overflow-x-clip bg-[#EFF4F2] px-3.5 py-5 sm:px-6 sm:py-8"
       >
         {/* Latar atmosfer terang studio laundry bebas live Gaussian blur (0ms GPU overhead, mulus di semua perangkat) */}
-        <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
           <div
-            className="auth-slider-photo absolute inset-0"
+            className="absolute inset-0"
             style={{
-              opacity: isRegister ? 0 : 1,
               backgroundImage:
                 "radial-gradient(ellipse 68% 60% at 14% 16%, rgba(15, 118, 110, 0.14) 0%, transparent 65%), radial-gradient(ellipse 64% 58% at 86% 84%, rgba(20, 184, 166, 0.13) 0%, transparent 66%), linear-gradient(135deg, #F6F9F8 0%, #EAF3F0 52%, #E1ECE8 100%)",
             }}
@@ -416,38 +425,41 @@ function LoginFormContent() {
                 "radial-gradient(ellipse 68% 60% at 84% 18%, rgba(15, 118, 110, 0.13) 0%, transparent 65%), radial-gradient(ellipse 64% 58% at 16% 84%, rgba(217, 198, 165, 0.22) 0%, transparent 66%), linear-gradient(135deg, #F8F7F3 0%, #EEF4F1 54%, #E3ECE8 100%)",
             }}
           />
-          {/* Gelembung sabun laundry iridisens melayang naik terus-menerus + parallax kursor halus */}
+          {/* SATU lapisan gelembung sabun tunggal untuk Splash Screen & halaman Registrasi (zero duplikasi GPU) */}
           <LaundryBubblesBackground interactiveParallax={splashPhase === "done"} />
         </div>
 
-        {/* Panggung tunggal Double-Slider sudah terkomposisi penuh di balik tirai Splash (zero pop/tear saat transisi) */}
-        <div className="relative z-10 w-full max-w-[460px] md:max-w-[960px]">
+        {/* Panggung tunggal Double-Slider sudah terposisi tepat di koordinat final (zero drift saat docking) */}
+        <div
+          ref={cardContainerRef}
+          data-auth-card-initial={splashPhase === "playing" ? "hidden" : undefined}
+          className="relative z-20 w-full max-w-[460px] will-change-[opacity] md:max-w-[960px]"
+        >
           <section
             aria-label="Autentikasi CatatResik"
             className="auth-glass-shell relative w-full overflow-hidden rounded-[26px] md:rounded-[30px]"
           >
             {/* Header Visual Glassmorphism + Logo Terintegrasi khusus Mobile & Tablet kecil (< 768px) */}
-            <div className="relative min-h-[256px] w-full overflow-hidden md:hidden">
+            <div className="relative min-h-[256px] w-full overflow-hidden bg-[#053531] md:hidden">
+              {/* Foto dasar permanen opaque (zero tembus latar saat crossfade) */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={LOGIN_LAUNDRY_IMAGE}
                 alt="Tumpukan handuk dan pakaian laundry rapi"
-                decoding="async"
-                className="auth-slider-photo absolute inset-0 h-full w-full object-cover object-center"
-                style={{
-                  opacity: isRegister ? 0 : 1,
-                  transform: isRegister ? "scale3d(1.06, 1.06, 1)" : "scale3d(1, 1, 1)",
-                }}
+                decoding="sync"
+                fetchPriority="high"
+                className="absolute inset-0 h-full w-full object-cover object-center"
               />
+              {/* Foto lapisan atas crossfade mulus + zoom mikro GPU */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={REGISTER_LAUNDRY_IMAGE}
                 alt="Pakaian linen terlipat dan keranjang handuk laundry"
-                decoding="async"
+                decoding="sync"
                 className="auth-slider-photo absolute inset-0 h-full w-full object-cover object-center"
                 style={{
                   opacity: isRegister ? 1 : 0,
-                  transform: isRegister ? "scale3d(1, 1, 1)" : "scale3d(1.06, 1.06, 1)",
+                  transform: isRegister ? "scale3d(1, 1, 1)" : "scale3d(1.04, 1.04, 1)",
                 }}
               />
               <div
@@ -503,12 +515,19 @@ function LoginFormContent() {
                   </div>
                 </div>
 
-                {/* Switcher Masuk | Daftar Baru (Mobile) */}
+                {/* Switcher Masuk | Daftar Baru (Mobile — murni GPU translate3d tanpa layout-projection jank) */}
                 <div
                   role="tablist"
                   aria-label="Pilih masuk atau daftar akun"
-                  className="grid grid-cols-2 rounded-full border border-white/35 bg-[#042F2E]/55 p-1"
+                  className="relative grid grid-cols-2 rounded-full border border-white/35 bg-[#042F2E]/55 p-1"
                 >
+                  <span
+                    aria-hidden="true"
+                    className="auth-mobile-pill-track pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-full bg-white shadow-sm"
+                    style={{
+                      transform: isRegister ? "translate3d(100%, 0, 0)" : "translate3d(0%, 0, 0)",
+                    }}
+                  />
                   {(
                     [
                       { id: "login", label: "Masuk" },
@@ -523,18 +542,10 @@ function LoginFormContent() {
                         role="tab"
                         aria-selected={active}
                         onClick={() => handleModeSwitch(tab.id)}
-                        className={`relative min-h-[44px] rounded-full text-xs font-semibold transition-colors ${active ? "text-[#064E47]" : "text-white/90 hover:text-white"
+                        className={`relative z-10 min-h-[44px] cursor-pointer rounded-full text-xs font-semibold transition-colors duration-200 ${active ? "text-[#064E47]" : "text-white/90 hover:text-white"
                           }`}
                       >
-                        {active && (
-                          <motion.span
-                            layoutId="auth-mobile-pill"
-                            transition={SPRING_TAB}
-                            aria-hidden="true"
-                            className="absolute inset-0 rounded-full bg-white shadow-sm"
-                          />
-                        )}
-                        <span className="relative z-10">{tab.label}</span>
+                        {tab.label}
                       </button>
                     );
                   })}
@@ -870,34 +881,31 @@ function LoginFormContent() {
               {/* ================= DESKTOP SLIDING VISUAL GLASSMORPHISM OVERLAY (GPU 60/120fps) ================= */}
               <aside
                 aria-label={isRegister ? "Kembali ke halaman masuk" : "Pindah ke halaman daftar"}
-                className="auth-slider-overlay absolute inset-y-0 left-0 z-20 hidden w-1/2 overflow-hidden border-x border-white/40 shadow-[0_0_48px_rgba(4,47,46,0.24)] md:block"
+                className="auth-slider-overlay absolute inset-y-0 left-0 z-20 hidden w-1/2 overflow-hidden border-x border-white/40 bg-[#053531] shadow-[0_0_48px_rgba(4,47,46,0.24)] md:block"
                 style={{
                   transform: isRegister ? "translate3d(0%, 0, 0)" : "translate3d(100%, 0, 0)",
                 }}
               >
-                {/* Foto Pakaian Laundry — Mode Login (Kanan): pure GPU opacity crossfade + halus Ken-Burns */}
+                {/* Foto Pakaian Laundry Dasar (Mode Login): selalu opaque 100% agar bebas tembus/flicker saat slide */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={LOGIN_LAUNDRY_IMAGE}
                   alt="Handuk terlipat rapi dan kemeja bersih di studio laundry"
-                  decoding="async"
-                  className="auth-slider-photo absolute inset-0 h-full w-full object-cover object-center"
-                  style={{
-                    opacity: isRegister ? 0 : 1,
-                    transform: isRegister ? "scale3d(1.06, 1.06, 1)" : "scale3d(1, 1, 1)",
-                  }}
+                  decoding="sync"
+                  fetchPriority="high"
+                  className="absolute inset-0 h-full w-full object-cover object-center"
                 />
 
-                {/* Foto Pakaian Laundry — Mode Register (Kiri): pure GPU opacity crossfade + halus Ken-Burns */}
+                {/* Foto Pakaian Laundry Lapisan Atas (Mode Register): pure GPU opacity crossfade + halus Ken-Burns */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={REGISTER_LAUNDRY_IMAGE}
                   alt="Lipatan pakaian linen bersih dan keranjang anyaman handuk laundry"
-                  decoding="async"
+                  decoding="sync"
                   className="auth-slider-photo absolute inset-0 h-full w-full object-cover object-center"
                   style={{
                     opacity: isRegister ? 1 : 0,
-                    transform: isRegister ? "scale3d(1, 1, 1)" : "scale3d(1.06, 1.06, 1)",
+                    transform: isRegister ? "scale3d(1, 1, 1)" : "scale3d(1.04, 1.04, 1)",
                   }}
                 />
 

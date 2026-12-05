@@ -56,9 +56,11 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
     gsap.ticker.add(tickerCallback);
     gsap.ticker.lagSmoothing(0);
 
-    // Kunci scroll halaman utama secara otomatis saat dialog/modal aktif terbuka.
+    // Kunci scroll halaman utama secara otomatis saat dialog/modal aktif terbuka (dikoalesensi per frame agar ringan).
     let modalLocked = false;
+    let modalCheckRaf: number | null = null;
     const syncModalLock = () => {
+      modalCheckRaf = null;
       const hasOpenModal = Boolean(
         document.querySelector('[role="dialog"][aria-modal="true"]'),
       );
@@ -70,8 +72,13 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
         lenis.start();
       }
     };
+    const scheduleModalLockSync = () => {
+      if (modalCheckRaf === null) {
+        modalCheckRaf = window.requestAnimationFrame(syncModalLock);
+      }
+    };
 
-    const mutationObserver = new MutationObserver(syncModalLock);
+    const mutationObserver = new MutationObserver(scheduleModalLockSync);
     mutationObserver.observe(document.body, { childList: true, subtree: true });
     syncModalLock();
 
@@ -96,6 +103,9 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
     resizeObserver.observe(document.body);
 
     return () => {
+      if (modalCheckRaf !== null) {
+        window.cancelAnimationFrame(modalCheckRaf);
+      }
       if (resizeRaf !== null) {
         window.cancelAnimationFrame(resizeRaf);
       }

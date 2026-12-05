@@ -18,7 +18,8 @@ export function BrandMark({ size = 50, alt = "CatatResik", className = "" }: Bra
       alt={alt}
       width={width}
       height={size}
-      decoding="async"
+      decoding="sync"
+      fetchPriority="high"
       className={`block shrink-0 object-contain select-none ${className}`}
       style={{ width, height: size }}
     />
