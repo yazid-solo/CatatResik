@@ -4,7 +4,8 @@
   "private": true,
   "description": "CatatResik — PWA pembukuan UMKM laundry berbasis suara & foto (Tim TechVibe).",
   "scripts": {
-    "dev": "next dev",
+    "dev": "node scripts/dev-lan.mjs",
+    "dev:local": "next dev -H 127.0.0.1 -p 3000",
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit"

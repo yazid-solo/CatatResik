@@ -7,6 +7,20 @@ function stripTrailingSlash(value: string): string {
   return value.replace(/\/+$/, "");
 }
 
+function isLoopbackHostname(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return lower === "localhost" || lower === "127.0.0.1" || lower === "::1" || lower === "[::1]";
+}
+
+function isLoopbackUrl(url: string): boolean {
+  if (!url) return false;
+  try {
+    return isLoopbackHostname(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
 // Akses literal agar Next.js meng-inline nilainya ke bundle browser.
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const SUPABASE_PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
@@ -28,8 +42,32 @@ export function isApiConfigured(): boolean {
   return Boolean(publicEnv.apiBaseUrl);
 }
 
-/** Origin aplikasi untuk redirect OAuth (prioritas env, fallback origin browser). */
+/**
+ * Base URL API Backend untuk pemanggilan dari browser maupun server.
+ * Jika Frontend lokal dibuka dari perangkat lain di Wi-Fi yang sama (`http://192.168.x.x:3000`)
+ * sementara `NEXT_PUBLIC_API_BASE_URL` masih mengarah ke `localhost`, gunakan path same-origin
+ * (`""`) agar Next.js dev rewrite meneruskannya ke Backend lokal tanpa error CORS/localhost.
+ */
+export function resolveApiBaseUrl(): string {
+  if (
+    typeof window !== "undefined" &&
+    isLoopbackUrl(publicEnv.apiBaseUrl) &&
+    !isLoopbackHostname(window.location.hostname)
+  ) {
+    return "";
+  }
+  return publicEnv.apiBaseUrl;
+}
+
+/** Origin aplikasi untuk redirect OAuth (prioritas env, otomatis ikut origin browser saat diakses via LAN). */
 export function resolveAppOrigin(): string {
+  if (
+    typeof window !== "undefined" &&
+    isLoopbackUrl(publicEnv.appUrl) &&
+    !isLoopbackHostname(window.location.hostname)
+  ) {
+    return window.location.origin;
+  }
   if (publicEnv.appUrl) return publicEnv.appUrl;
   if (typeof window !== "undefined") return window.location.origin;
   return "";

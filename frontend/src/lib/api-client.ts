@@ -7,7 +7,7 @@
  * pesan Bahasa Indonesia yang ramah.
  */
 
-import { isApiConfigured, isSupabaseConfigured, publicEnv } from "./env";
+import { isApiConfigured, isSupabaseConfigured, resolveApiBaseUrl } from "./env";
 import { isSafeSignedUrl, sanitizePromptHint } from "./security";
 import { getSupabaseBrowserClient } from "./supabase/client";
 import type {
@@ -141,7 +141,7 @@ async function tryRefreshAccessToken(): Promise<string | null> {
       const { data: current } = await supabase.auth.getSession();
       const refreshToken = current.session?.refresh_token;
       if (refreshToken && isApiConfigured()) {
-        const res = await fetch(`${publicEnv.apiBaseUrl}/api/v1/auth/refresh`, {
+        const res = await fetch(`${resolveApiBaseUrl()}/api/v1/auth/refresh`, {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json" },
           body: JSON.stringify({ refresh_token: refreshToken }),
@@ -201,7 +201,7 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
   }
 
   const { method = "GET", body, json, auth = true, tokenOverride, signal } = options;
-  const url = `${publicEnv.apiBaseUrl}${path}`;
+  const url = `${resolveApiBaseUrl()}${path}`;
 
   const execute = async (token: string | null): Promise<Response> => {
     const headers = new Headers({ Accept: "application/json" });
