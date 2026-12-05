@@ -42,6 +42,7 @@ export function CameraCaptureModal({
   const streamRef = useRef<MediaStream | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const requestSeqRef = useRef(0);
+  const previewTimerRef = useRef<number | null>(null);
   const openRef = useRef(open);
   const uncommittedPreviewRef = useRef<string | null>(null);
   const facingModeRef = useRef<"environment" | "user">("environment");
@@ -58,7 +59,15 @@ export function CameraCaptureModal({
 
   openRef.current = open;
 
+  const clearPreviewTimer = useCallback(() => {
+    if (previewTimerRef.current !== null) {
+      window.clearTimeout(previewTimerRef.current);
+      previewTimerRef.current = null;
+    }
+  }, []);
+
   const stopCameraStream = useCallback(() => {
+    clearPreviewTimer();
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -67,7 +76,7 @@ export function CameraCaptureModal({
       videoRef.current.srcObject = null;
     }
     setCameraReady(false);
-  }, []);
+  }, [clearPreviewTimer]);
 
   const revokeUncommittedPreview = useCallback(() => {
     if (uncommittedPreviewRef.current) {
@@ -210,7 +219,24 @@ export function CameraCaptureModal({
           videoEl.videoWidth > 0 &&
           videoEl.videoHeight > 0
         ) {
+          clearPreviewTimer();
           setCameraReady(true);
+        } else if (seq === requestSeqRef.current && openRef.current) {
+          clearPreviewTimer();
+          previewTimerRef.current = window.setTimeout(() => {
+            if (seq !== requestSeqRef.current || !openRef.current) return;
+            const currentVideo = videoRef.current;
+            if (currentVideo && currentVideo.videoWidth > 0 && currentVideo.videoHeight > 0) {
+              setStarting(false);
+              setCameraReady(true);
+              return;
+            }
+            stopCameraStream();
+            setStarting(false);
+            setCameraError(
+              "Pratinjau kamera membutuhkan waktu terlalu lama. Tekan Coba Lagi atau gunakan Galeri.",
+            );
+          }, 8_000);
         }
       }
 
@@ -218,7 +244,7 @@ export function CameraCaptureModal({
         setStarting(false);
       }
     },
-    [stopCameraStream],
+    [clearPreviewTimer, stopCameraStream],
   );
 
   // Mulai kamera otomatis ketika modal dibuka; hentikan bersih saat ditutup.
@@ -263,6 +289,7 @@ export function CameraCaptureModal({
       void videoEl.play().catch(() => {});
     }
     if (videoEl.readyState >= 2 && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+      clearPreviewTimer();
       setStarting(false);
       setCameraReady(true);
     }

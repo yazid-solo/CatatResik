@@ -4,7 +4,13 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.core.auth import AuthenticatedContext, ShopContext, get_current_shop, get_current_user
+from app.core.auth import (
+    AuthenticatedContext,
+    ShopContext,
+    get_current_shop,
+    get_current_user,
+    invalidate_shop_cache,
+)
 from app.schemas.shop import ShopResponse, ShopSetupRequest, ShopSetupResponse
 from app.services.onboarding_service import setup_shop_for_user
 
@@ -22,12 +28,14 @@ def setup_shop(
 ) -> ShopSetupResponse:
     """Create the authenticated user's shop and seed generic laundry prices if none exist."""
     try:
-        return setup_shop_for_user(
+        result = setup_shop_for_user(
             db=auth.db,
             user_id=auth.user_id,
             shop_name=payload.shop_name,
             wa_number=payload.wa_number,
         )
+        invalidate_shop_cache(auth.user_id)
+        return result
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,

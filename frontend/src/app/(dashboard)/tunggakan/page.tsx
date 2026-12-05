@@ -56,7 +56,7 @@ export default function TunggakanPage() {
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const loadList = useCallback(async (filter: TunggakanFilter) => {
+  const loadList = useCallback(async (filter: TunggakanFilter, signal?: AbortSignal) => {
     setLoading(true);
     setError(null);
     try {
@@ -67,20 +67,26 @@ export default function TunggakanPage() {
             ? { stale_unpicked_days: 3, limit: 100 }
             : { laundry_status: "DIPROSES" as const, limit: 100 };
 
-      const res = await listTransactions(params);
+      const res = await listTransactions(params, signal);
+      if (signal?.aborted) return;
       setItems(res.items);
     } catch (err: unknown) {
+      if (signal?.aborted || (err instanceof DOMException && err.name === "AbortError")) return;
       setError(
         err instanceof ApiError ? err.message : "Gagal memuat daftar tunggakan & status cucian.",
       );
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     if (!shop) return;
-    void loadList(activeFilter);
+    const controller = new AbortController();
+    void loadList(activeFilter, controller.signal);
+    return () => controller.abort();
   }, [shop, activeFilter, loadList, refreshVersion]);
 
   const totalNominal = useMemo(
@@ -94,8 +100,8 @@ export default function TunggakanPage() {
     setActionError(null);
     try {
       const updated = await payTransaction(tx.id, { payment_method: method });
+      // triggerRefresh() memicu pembaruan ringkasan harian & loadList satu kali (tanpa double-fetch).
       triggerRefresh();
-      await loadList(activeFilter);
       showSmartToast({
         message: `Lunas · ${updated.receipt_code} ${transactionTitle(updated)}`,
         transaction: updated,
@@ -114,7 +120,6 @@ export default function TunggakanPage() {
     try {
       const updated = await updateLaundryStatus(tx.id, { laundry_status: nextStatus });
       triggerRefresh();
-      await loadList(activeFilter);
 
       if (nextStatus === "SELESAI") {
         // Tawarkan 1-tap Kabar Selesai ke WA sesuai status bayar pelanggan
@@ -158,7 +163,7 @@ export default function TunggakanPage() {
 
         <button
           type="button"
-          onClick={() => void loadList(activeFilter)}
+          onClick={triggerRefresh}
           aria-label="Muat ulang daftar tunggakan"
           className="press-feedback flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65] hover:text-[#0F766E]"
         >
@@ -225,10 +230,7 @@ export default function TunggakanPage() {
           </p>
         </div>
       ) : (
-        <StaggerList
-          animateKey={`${activeFilter}-${items.map((t) => `${t.id}:${t.payment_status}:${t.laundry_status}`).join(",")}`}
-          className="space-y-3"
-        >
+        <StaggerList animateKey={activeFilter} className="space-y-3">
           {items.map((tx) => (
             <TransactionCard
               key={tx.id}

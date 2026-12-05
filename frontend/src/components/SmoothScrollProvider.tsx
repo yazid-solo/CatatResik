@@ -23,7 +23,8 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
     if (typeof window === "undefined") return;
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reducedMotion) {
+    const finePointer = window.matchMedia("(pointer: fine)").matches;
+    if (reducedMotion || !finePointer) {
       return;
     }
 

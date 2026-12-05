@@ -10,6 +10,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 
 from app.core.auth import ShopContext, get_current_shop
 from app.core.utils import (
@@ -107,10 +108,13 @@ def _validate_shop_storage_path(path: str | None, shop_id: str) -> str | None:
 
 
 def _next_receipt_sequence(shop_ctx: ShopContext) -> int:
+    # Query only the most recent 25 rows via idx_tx_shop_created (never full-table scan or hit 1000-row cap).
     res = (
         shop_ctx.db.table("transactions")
         .select("receipt_code")
         .eq("shop_id", shop_ctx.shop_id)
+        .order("created_at", desc=True)
+        .limit(25)
         .execute()
     )
     max_seq = 0
@@ -252,22 +256,14 @@ def list_transactions(
     return TransactionListResponse(items=items, count=len(items))
 
 
-@router.post(
-    "/proofs/upload",
-    response_model=StorageUploadResponse,
-    status_code=status.HTTP_201_CREATED,
-    summary="Unggah foto nota/bukti bayar ke Private Storage bucket receipts sebelum transaksi disimpan",
-)
-async def upload_standalone_proof(
-    file: UploadFile = File(...),
-    kind: ProofKind = Form(default="receipt"),
-    shop_ctx: ShopContext = Depends(get_current_shop),
+def _upload_standalone_proof_sync(
+    *,
+    shop_ctx: ShopContext,
+    object_path: str,
+    content: bytes,
+    mime_type: str,
+    kind: ProofKind,
 ) -> StorageUploadResponse:
-    """Upload a receipt or payment image into `{shop_id}/{uuid}_{kind}.{ext}` under RLS."""
-    content, mime_type = await _read_validated_image(file)
-    temp_id = str(uuid4())
-    object_path = build_storage_object_path(shop_ctx.shop_id, temp_id, kind, mime_type)
-
     try:
         bucket = shop_ctx.db.storage.from_(RECEIPTS_BUCKET)
         bucket.upload(
@@ -287,6 +283,32 @@ async def upload_standalone_proof(
         kind=kind,
         signed_url=_extract_signed_url(signed),
         expires_in=SIGNED_URL_EXPIRES_IN_SECONDS,
+    )
+
+
+@router.post(
+    "/proofs/upload",
+    response_model=StorageUploadResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Unggah foto nota/bukti bayar ke Private Storage bucket receipts sebelum transaksi disimpan",
+)
+async def upload_standalone_proof(
+    file: UploadFile = File(...),
+    kind: ProofKind = Form(default="receipt"),
+    shop_ctx: ShopContext = Depends(get_current_shop),
+) -> StorageUploadResponse:
+    """Upload a receipt or payment image into `{shop_id}/{uuid}_{kind}.{ext}` under RLS."""
+    content, mime_type = await _read_validated_image(file)
+    temp_id = str(uuid4())
+    object_path = build_storage_object_path(shop_ctx.shop_id, temp_id, kind, mime_type)
+
+    return await run_in_threadpool(
+        _upload_standalone_proof_sync,
+        shop_ctx=shop_ctx,
+        object_path=object_path,
+        content=content,
+        mime_type=mime_type,
+        kind=kind,
     )
 
 
@@ -563,22 +585,14 @@ def update_laundry_status(
     return _enrich_transaction(updated_res.data[0], now_dt)
 
 
-@router.post(
-    "/{transaction_id}/proof",
-    response_model=StorageUploadResponse,
-    status_code=status.HTTP_201_CREATED,
-    summary="Unggah foto nota (_receipt) atau bukti bayar (_payment) terpisah untuk transaksi",
-)
-async def upload_transaction_proof(
-    transaction_id: UUID,
-    file: UploadFile = File(...),
-    kind: ProofKind = Form(...),
-    shop_ctx: ShopContext = Depends(get_current_shop),
+def _upload_transaction_proof_sync(
+    *,
+    shop_ctx: ShopContext,
+    tx_id: str,
+    content: bytes,
+    mime_type: str,
+    kind: ProofKind,
 ) -> StorageUploadResponse:
-    """Upload receipt or payment proof into Private Storage without overwriting the other proof column."""
-    tx_id = str(transaction_id)
-    content, mime_type = await _read_validated_image(file)
-
     try:
         existing_res = (
             shop_ctx.db.table("transactions")
@@ -625,6 +639,32 @@ async def upload_transaction_proof(
         kind=kind,
         signed_url=_extract_signed_url(signed),
         expires_in=SIGNED_URL_EXPIRES_IN_SECONDS,
+    )
+
+
+@router.post(
+    "/{transaction_id}/proof",
+    response_model=StorageUploadResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Unggah foto nota (_receipt) atau bukti bayar (_payment) terpisah untuk transaksi",
+)
+async def upload_transaction_proof(
+    transaction_id: UUID,
+    file: UploadFile = File(...),
+    kind: ProofKind = Form(...),
+    shop_ctx: ShopContext = Depends(get_current_shop),
+) -> StorageUploadResponse:
+    """Upload receipt or payment proof into Private Storage without overwriting the other proof column."""
+    tx_id = str(transaction_id)
+    content, mime_type = await _read_validated_image(file)
+
+    return await run_in_threadpool(
+        _upload_transaction_proof_sync,
+        shop_ctx=shop_ctx,
+        tx_id=tx_id,
+        content=content,
+        mime_type=mime_type,
+        kind=kind,
     )
 
 

@@ -124,6 +124,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch={false}
                   className={`inline-flex min-h-[44px] items-center gap-2 rounded-[12px] px-3.5 text-sm font-semibold transition-colors ${
                     active
                       ? "bg-[#F0FDFA] text-[#0F766E]"
@@ -146,6 +147,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
           <div className="flex shrink-0 items-center gap-2">
             <Link
               href="/laporan"
+              prefetch={false}
               className="inline-flex min-h-[40px] items-center rounded-[10px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#0F766E] hover:bg-[#F0FDFA] lg:hidden"
             >
               Tutup Kas
@@ -257,6 +259,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 className={`press-feedback relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[12px] text-[11px] font-semibold transition-colors ${
                   active ? "text-[#0F766E]" : "text-[#525B65]"
                 }`}

@@ -84,7 +84,7 @@ def get_auth_rate_limiter() -> SlidingWindowRateLimiter:
     global _auth_rate_limiter
     if _auth_rate_limiter is None:
         _auth_rate_limiter = SlidingWindowRateLimiter(
-            max_requests=30,
+            max_requests=60,
             window_seconds=60,
         )
     return _auth_rate_limiter

@@ -11,6 +11,7 @@ from app.core.auth import (
     create_anon_supabase_client,
     create_user_supabase_client,
     get_current_user,
+    invalidate_shop_cache,
 )
 from app.core.config import Settings, get_settings
 from app.core.rate_limit import enforce_auth_rate_limit
@@ -166,6 +167,7 @@ def register_with_email(
             shop_name=payload.shop_name,
             wa_number=payload.wa_number,
         )
+        invalidate_shop_cache(user_id)
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,

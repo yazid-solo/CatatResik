@@ -110,6 +110,12 @@ function buildFriendlyErrorMessage(
   if (status === 404) {
     return detail || "Data yang diminta tidak ditemukan.";
   }
+  if (status === 504) {
+    return detail || "Server membutuhkan waktu terlalu lama. Periksa koneksi lalu coba lagi.";
+  }
+  if (status === 503) {
+    return detail || "Layanan sementara sibuk atau koneksi ke server terputus. Silakan coba lagi.";
+  }
   if (status >= 500) {
     return detail || "Server sedang sibuk. Silakan coba beberapa saat lagi.";
   }
@@ -141,20 +147,27 @@ async function tryRefreshAccessToken(): Promise<string | null> {
       const { data: current } = await supabase.auth.getSession();
       const refreshToken = current.session?.refresh_token;
       if (refreshToken && isApiConfigured()) {
-        const res = await fetch(`${resolveApiBaseUrl()}/api/v1/auth/refresh`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Accept: "application/json" },
-          body: JSON.stringify({ refresh_token: refreshToken }),
-        });
-        if (res.ok) {
-          const next = (await res.json()) as AuthSessionResponse;
-          if (next.access_token && next.refresh_token) {
-            await supabase.auth.setSession({
-              access_token: next.access_token,
-              refresh_token: next.refresh_token,
-            });
-            return next.access_token;
+        const refreshAbort = new AbortController();
+        const refreshTimer = window.setTimeout(() => refreshAbort.abort(), 10_000);
+        try {
+          const res = await fetch(`${resolveApiBaseUrl()}/api/v1/auth/refresh`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({ refresh_token: refreshToken }),
+            signal: refreshAbort.signal,
+          });
+          if (res.ok) {
+            const next = (await res.json()) as AuthSessionResponse;
+            if (next.access_token && next.refresh_token) {
+              await supabase.auth.setSession({
+                access_token: next.access_token,
+                refresh_token: next.refresh_token,
+              });
+              return next.access_token;
+            }
           }
+        } finally {
+          window.clearTimeout(refreshTimer);
         }
       }
     } catch {
@@ -183,6 +196,10 @@ async function handleExpiredSession(): Promise<void> {
   }
 }
 
+const DEFAULT_API_TIMEOUT_MS = 15_000;
+const UPLOAD_API_TIMEOUT_MS = 30_000;
+const EXTRACT_API_TIMEOUT_MS = 45_000;
+
 interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: BodyInit | null;
@@ -190,6 +207,7 @@ interface RequestOptions {
   auth?: boolean;
   tokenOverride?: string;
   signal?: AbortSignal;
+  timeoutMs?: number;
 }
 
 async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -200,7 +218,15 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
     );
   }
 
-  const { method = "GET", body, json, auth = true, tokenOverride, signal } = options;
+  const {
+    method = "GET",
+    body,
+    json,
+    auth = true,
+    tokenOverride,
+    signal,
+    timeoutMs = DEFAULT_API_TIMEOUT_MS,
+  } = options;
   const url = `${resolveApiBaseUrl()}${path}`;
 
   const execute = async (token: string | null): Promise<Response> => {
@@ -218,15 +244,40 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
       headers.set("Authorization", `Bearer ${token}`);
     }
 
+    const controller = new AbortController();
+    let timedOut = false;
+    const onExternalAbort = () => controller.abort();
+    if (signal) {
+      if (signal.aborted) {
+        controller.abort();
+      } else {
+        signal.addEventListener("abort", onExternalAbort, { once: true });
+      }
+    }
+
+    const timerId =
+      timeoutMs > 0
+        ? globalThis.setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+          }, timeoutMs)
+        : null;
+
     try {
       return await fetch(url, {
         method,
         headers,
         body: requestBody,
-        signal,
+        signal: controller.signal,
         cache: "no-store",
       });
     } catch (err) {
+      if (timedOut) {
+        throw new ApiError(
+          "Permintaan ke server terlalu lama. Periksa koneksi jaringan lalu coba muat ulang.",
+          504,
+        );
+      }
       if (err instanceof DOMException && err.name === "AbortError") {
         throw err;
       }
@@ -234,6 +285,13 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
         "Tidak dapat terhubung ke server CatatResik. Periksa koneksi internet Anda.",
         0,
       );
+    } finally {
+      if (timerId !== null) {
+        globalThis.clearTimeout(timerId);
+      }
+      if (signal) {
+        signal.removeEventListener("abort", onExternalAbort);
+      }
     }
   };
 
@@ -349,6 +407,7 @@ export function extractMedia(
     method: "POST",
     body: formData,
     signal,
+    timeoutMs: EXTRACT_API_TIMEOUT_MS,
   });
 }
 
@@ -451,6 +510,7 @@ export function uploadStandaloneProof(
   return apiRequest<StorageUploadResponse>("/api/v1/transactions/proofs/upload", {
     method: "POST",
     body: formData,
+    timeoutMs: UPLOAD_API_TIMEOUT_MS,
   });
 }
 
@@ -468,6 +528,7 @@ export function uploadTransactionProof(
     {
       method: "POST",
       body: formData,
+      timeoutMs: UPLOAD_API_TIMEOUT_MS,
     },
   );
 }

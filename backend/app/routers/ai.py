@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import mimetypes
-from typing import Literal
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 
 from app.core.auth import ShopContext, get_current_shop
 from app.core.config import Settings, get_settings
@@ -69,42 +71,7 @@ def _resolve_source_type(is_audio: bool, doc_type: str) -> SourceType:
     return "FOTO_NOTA"
 
 
-@router.post(
-    "/extract",
-    response_model=AIExtractResponse,
-    summary="Ekstrak suara atau foto nota/struk/QRIS dengan Gemini 4 + Deterministic Pricing Engine",
-)
-async def extract_from_media(
-    file: UploadFile = File(..., description="File rekaman suara atau foto nota/struk/QRIS (maks 4 MB)"),
-    hint_text: str | None = Form(default=None, max_length=300),
-    shop_ctx: ShopContext = Depends(get_current_shop),
-    settings: Settings = Depends(get_settings),
-) -> AIExtractResponse:
-    """Run multimodal AI extraction followed by deterministic Python pricing and QRIS matching."""
-    enforce_ai_rate_limit(shop_ctx.auth.user_id)
-
-    mime_type = _detect_upload_mime(file)
-    is_audio = mime_type in ALLOWED_AUDIO_MIME_TYPES
-    is_image = mime_type in ALLOWED_IMAGE_MIME_TYPES
-
-    raw_bytes = await file.read(MAX_UPLOAD_BYTES + 1)
-    if not raw_bytes:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="File yang diunggah kosong.",
-        )
-    if len(raw_bytes) > MAX_UPLOAD_BYTES:
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail="Ukuran file melebihi batas maksimal 4 MB. Kompres foto atau persingkat rekaman suara.",
-        )
-    if not verify_media_magic_bytes(raw_bytes, mime_type):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Isi file tidak cocok dengan format audio/gambar yang valid (ditolak demi keamanan).",
-        )
-
-    # 1. Load shop's active service catalog under RLS
+def _load_active_catalog(shop_ctx: ShopContext) -> list[dict[str, Any]]:
     try:
         prices_res = (
             shop_ctx.db.table("service_prices")
@@ -116,35 +83,57 @@ async def extract_from_media(
             .eq("is_active", True)
             .execute()
         )
-        active_catalog = prices_res.data or []
+        return prices_res.data or []
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Gagal memuat katalog harga aktif toko.",
         ) from exc
 
-    # 2. For image inputs, also load up to 20 latest BELUM_BAYAR bills for Smart QRIS Auto-Matcher
-    unpaid_transactions: list[dict] = []
-    if is_image:
-        try:
-            unpaid_res = (
-                shop_ctx.db.table("transactions")
-                .select("id, receipt_code, customer_name, customer_wa, total_idr, created_at")
-                .eq("shop_id", shop_ctx.shop_id)
-                .eq("type", "PEMASUKAN")
-                .eq("payment_status", "BELUM_BAYAR")
-                .order("created_at", desc=True)
-                .limit(20)
-                .execute()
-            )
-            unpaid_transactions = unpaid_res.data or []
-        except Exception as exc:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Gagal memuat daftar tagihan belum bayar untuk pencocokan QRIS.",
-            ) from exc
 
-    # 3. Invoke Gemini Interactions API (store=False, thinking_level='low', automatic fallback)
+def _load_recent_unpaid(shop_ctx: ShopContext) -> list[dict[str, Any]]:
+    try:
+        unpaid_res = (
+            shop_ctx.db.table("transactions")
+            .select("id, receipt_code, customer_name, customer_wa, total_idr, created_at")
+            .eq("shop_id", shop_ctx.shop_id)
+            .eq("type", "PEMASUKAN")
+            .eq("payment_status", "BELUM_BAYAR")
+            .order("created_at", desc=True)
+            .limit(20)
+            .execute()
+        )
+        return unpaid_res.data or []
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Gagal memuat daftar tagihan belum bayar untuk pencocokan QRIS.",
+        ) from exc
+
+
+def _run_extraction_pipeline(
+    *,
+    raw_bytes: bytes,
+    mime_type: str,
+    is_audio: bool,
+    is_image: bool,
+    hint_text: str | None,
+    shop_ctx: ShopContext,
+    settings: Settings,
+) -> AIExtractResponse:
+    """Execute blocking DB + Gemini I/O inside FastAPI's worker threadpool (never freezes event loop)."""
+    # 1 & 2. Load catalog and (for images) unpaid bills concurrently to cut pre-Gemini latency.
+    if is_image:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            catalog_future = pool.submit(_load_active_catalog, shop_ctx)
+            unpaid_future = pool.submit(_load_recent_unpaid, shop_ctx)
+            active_catalog = catalog_future.result()
+            unpaid_transactions = unpaid_future.result()
+    else:
+        active_catalog = _load_active_catalog(shop_ctx)
+        unpaid_transactions = []
+
+    # 3. Invoke Gemini Interactions API (store=False, thinking_level='low', bounded timeout & fallback)
     gemini_result = extract_multimodal_with_gemini(
         file_bytes=raw_bytes,
         mime_type=mime_type,
@@ -228,5 +217,52 @@ async def extract_from_media(
         model_used=gemini_result.model_used,
         latency_ms=gemini_result.latency_ms,
         raw_ai_json=gemini_result.raw_json,
+    )
+
+
+@router.post(
+    "/extract",
+    response_model=AIExtractResponse,
+    summary="Ekstrak suara atau foto nota/struk/QRIS dengan Gemini 4 + Deterministic Pricing Engine",
+)
+async def extract_from_media(
+    file: UploadFile = File(..., description="File rekaman suara atau foto nota/struk/QRIS (maks 4 MB)"),
+    hint_text: str | None = Form(default=None, max_length=300),
+    shop_ctx: ShopContext = Depends(get_current_shop),
+    settings: Settings = Depends(get_settings),
+) -> AIExtractResponse:
+    """Run multimodal AI extraction off the event loop followed by deterministic pricing & QRIS matching."""
+    enforce_ai_rate_limit(shop_ctx.auth.user_id)
+
+    mime_type = _detect_upload_mime(file)
+    is_audio = mime_type in ALLOWED_AUDIO_MIME_TYPES
+    is_image = mime_type in ALLOWED_IMAGE_MIME_TYPES
+
+    raw_bytes = await file.read(MAX_UPLOAD_BYTES + 1)
+    if not raw_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="File yang diunggah kosong.",
+        )
+    if len(raw_bytes) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Ukuran file melebihi batas maksimal 4 MB. Kompres foto atau persingkat rekaman suara.",
+        )
+    if not verify_media_magic_bytes(raw_bytes, mime_type):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Isi file tidak cocok dengan format audio/gambar yang valid (ditolak demi keamanan).",
+        )
+
+    return await run_in_threadpool(
+        _run_extraction_pipeline,
+        raw_bytes=raw_bytes,
+        mime_type=mime_type,
+        is_audio=is_audio,
+        is_image=is_image,
+        hint_text=hint_text,
+        shop_ctx=shop_ctx,
+        settings=settings,
     )
 

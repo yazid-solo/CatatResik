@@ -91,7 +91,7 @@ export function SplitWords({
           aria-hidden="true"
           className="inline-block overflow-hidden align-bottom"
         >
-          <span data-split-word className="inline-block will-change-transform">
+          <span data-split-word className="inline-block">
             {word}
           </span>
           {index < words.length - 1 ? "\u00A0" : ""}

@@ -7,6 +7,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -401,6 +402,18 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     [handleCloseSheet, showSmartToast, triggerRefresh],
   );
 
+  const clearCaptureError = useCallback(() => {
+    setCaptureError(null);
+  }, []);
+
+  const closeCameraModal = useCallback(() => {
+    setCameraModalOpen(false);
+  }, []);
+
+  const closeWaModal = useCallback(() => {
+    setWaModalTx(null);
+  }, []);
+
   const logout = useCallback(async () => {
     if (isSupabaseConfigured()) {
       await getSupabaseBrowserClient().auth.signOut();
@@ -409,58 +422,87 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     router.refresh();
   }, [router]);
 
-  const value: DashboardContextValue = {
-    shop,
-    userEmail,
-    loadingShop,
-    shopError,
-    dailySummary,
-    loadingSummary,
-    refreshVersion,
-    extracting,
-    extractCooldownSeconds,
-    captureError,
-    clearCaptureError: () => setCaptureError(null),
-    triggerRefresh,
-    handleAudioRecorded,
-    handlePhotoSelected,
-    openCameraModal,
-    cancelExtraction,
-    setCaptureErrorMessage: setCaptureError,
-    openWhatsAppModal,
-    showSmartToast,
-    logout,
-  };
+  const value = useMemo<DashboardContextValue>(
+    () => ({
+      shop,
+      userEmail,
+      loadingShop,
+      shopError,
+      dailySummary,
+      loadingSummary,
+      refreshVersion,
+      extracting,
+      extractCooldownSeconds,
+      captureError,
+      clearCaptureError,
+      triggerRefresh,
+      handleAudioRecorded,
+      handlePhotoSelected,
+      openCameraModal,
+      cancelExtraction,
+      setCaptureErrorMessage: setCaptureError,
+      openWhatsAppModal,
+      showSmartToast,
+      logout,
+    }),
+    [
+      shop,
+      userEmail,
+      loadingShop,
+      shopError,
+      dailySummary,
+      loadingSummary,
+      refreshVersion,
+      extracting,
+      extractCooldownSeconds,
+      captureError,
+      clearCaptureError,
+      triggerRefresh,
+      handleAudioRecorded,
+      handlePhotoSelected,
+      openCameraModal,
+      cancelExtraction,
+      openWhatsAppModal,
+      showSmartToast,
+      logout,
+    ],
+  );
 
   return (
     <DashboardContext.Provider value={value}>
       {children}
 
-      {/* Modal Kamera Langsung (getUserMedia + kompresi Canvas < 500 KB) */}
-      <CameraCaptureModal
-        open={cameraModalOpen}
-        onClose={() => setCameraModalOpen(false)}
-        onPhotoReady={handlePhotoSelected}
-      />
+      {/* Modal Kamera Langsung (hanya di-mount saat dibuka agar tidak membebani render) */}
+      {cameraModalOpen && (
+        <CameraCaptureModal
+          open
+          onClose={closeCameraModal}
+          onPhotoReady={handlePhotoSelected}
+        />
+      )}
 
-      {/* Bottom Sheet Konfirmasi 1-Tap (Global untuk Mobile & Desktop) */}
-      <ConfirmationSheet
-        pending={pendingExtraction}
-        shopName={shop?.shop_name || "Laundry"}
-        onClose={handleCloseSheet}
-        onRetryInput={handleRetryInput}
-        onSaved={handleTransactionSaved}
-        onConflictRefresh={triggerRefresh}
-      />
+      {/* Bottom Sheet Konfirmasi 1-Tap (hanya di-mount saat ada hasil ekstraksi) */}
+      {pendingExtraction && (
+        <ConfirmationSheet
+          pending={pendingExtraction}
+          shopName={shop?.shop_name || "Laundry"}
+          onClose={handleCloseSheet}
+          onRetryInput={handleRetryInput}
+          onSaved={handleTransactionSaved}
+          onConflictRefresh={triggerRefresh}
+        />
+      )}
 
-      {/* Modal WhatsApp 3 Template + Fallback */}
-      <WhatsAppMenuModal
-        open={Boolean(waModalTx)}
-        transaction={waModalTx}
-        shopName={shop?.shop_name || "Laundry"}
-        initialTemplate={waModalTemplate}
-        onClose={() => setWaModalTx(null)}
-      />
+      {/* Modal WhatsApp 3 Template + Fallback (hanya di-mount saat dibuka) */}
+      {waModalTx && (
+        <WhatsAppMenuModal
+          open
+          transaction={waModalTx}
+          shopName={shop?.shop_name || "Laundry"}
+          initialTemplate={waModalTemplate}
+          onClose={closeWaModal}
+        />
+      )}
 
       {/* Post-Save Smart Toast (5 detik dengan pintasan 1-tap Kirim WA) */}
       {smartToast && (

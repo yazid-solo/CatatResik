@@ -39,31 +39,38 @@ export default function CatatPage() {
   const [scope, setScope] = useState<"today" | "recent">("today");
   const captureDisabled = Boolean(extracting) || extractCooldownSeconds > 0;
 
-  const loadFeed = useCallback(async (currentScope: "today" | "recent") => {
+  const loadFeed = useCallback(async (currentScope: "today" | "recent", signal?: AbortSignal) => {
     setLoadingList(true);
     setListError(null);
     try {
       const res = await listTransactions(
         currentScope === "today" ? { date_wib: todayWIBISO(), limit: 50 } : { limit: 30 },
+        signal,
       );
+      if (signal?.aborted) return;
       setTransactions(res.items);
     } catch (err: unknown) {
+      if (signal?.aborted || (err instanceof DOMException && err.name === "AbortError")) return;
       setListError(
         err instanceof ApiError ? err.message : "Gagal memuat daftar catatan transaksi.",
       );
     } finally {
-      setLoadingList(false);
+      if (!signal?.aborted) {
+        setLoadingList(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     if (!shop) return;
-    void loadFeed(scope);
+    const controller = new AbortController();
+    void loadFeed(scope, controller.signal);
+    return () => controller.abort();
   }, [shop, loadFeed, scope, refreshVersion]);
 
+  // triggerRefresh() sudah memperbarui dailySummary dan refreshVersion -> memicu loadFeed sekali.
   const handleManualRefresh = () => {
     triggerRefresh();
-    void loadFeed(scope);
   };
 
   return (
@@ -155,10 +162,7 @@ export default function CatatPage() {
           </p>
         </div>
       ) : (
-        <StaggerList
-          animateKey={`${scope}-${transactions.map((t) => t.id).join(",")}`}
-          className="space-y-2.5"
-        >
+        <StaggerList animateKey={scope} className="space-y-2.5">
           {transactions.map((tx) => (
             <TransactionCard
               key={tx.id}

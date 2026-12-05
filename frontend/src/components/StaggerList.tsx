@@ -29,7 +29,10 @@ export function StaggerList({ animateKey, className = "", children }: StaggerLis
     if (prefersReducedMotion) return;
 
     const ctx = gsap.context(() => {
-      const items = el.querySelectorAll<HTMLElement>(":scope > [data-stagger-card]");
+      const items = Array.from(el.querySelectorAll<HTMLElement>(":scope > [data-stagger-card]")).slice(
+        0,
+        12,
+      );
       if (!items.length) return;
 
       gsap.fromTo(

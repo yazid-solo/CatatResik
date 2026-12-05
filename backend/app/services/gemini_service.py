@@ -6,13 +6,16 @@ import base64
 import json
 import logging
 import re
+import threading
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+import httpx
 from fastapi import HTTPException, status
 from google import genai
+from google.genai import types
 
 from app.core.config import Settings, get_settings
 from app.core.utils import (
@@ -168,19 +171,54 @@ def _build_system_instruction(
     )
 
 
+_GEMINI_PER_ATTEMPT_TIMEOUT_SECONDS = 18.0
+_GEMINI_TOTAL_BUDGET_SECONDS = 26.0
+_gemini_clients_lock = threading.Lock()
+_gemini_clients: dict[str, genai.Client] = {}
+
+
+def _get_gemini_client(api_key: str) -> genai.Client:
+    """Return a cached Gemini client per API key with explicit HTTP timeout and single-attempt transport."""
+    with _gemini_clients_lock:
+        client = _gemini_clients.get(api_key)
+        if client is None:
+            client = genai.Client(
+                api_key=api_key,
+                http_options=types.HttpOptions(
+                    timeout=int(_GEMINI_PER_ATTEMPT_TIMEOUT_SECONDS * 1000),
+                    retry_options=types.HttpRetryOptions(attempts=1),
+                ),
+            )
+            _gemini_clients[api_key] = client
+        return client
+
+
 def _is_retryable_gemini_error(exc: Exception) -> bool:
-    """Return True when Gemini API returns 429 (rate limit) or 503 (transient unavailable)."""
+    """Return True when Gemini API returns 429/503 or hits a transient timeout/connection error."""
+    if isinstance(exc, (httpx.TimeoutException, httpx.ConnectError, TimeoutError)):
+        return True
+
     for attr in ("code", "status_code"):
         code = getattr(exc, attr, None)
-        if code in (429, 503):
+        if code in (429, 503, 504):
             return True
 
     response = getattr(exc, "response", None)
-    if response is not None and getattr(response, "status_code", None) in (429, 503):
+    if response is not None and getattr(response, "status_code", None) in (429, 503, 504):
         return True
 
     text = str(exc).upper()
-    retry_markers = ("429", "503", "RESOURCE_EXHAUSTED", "RATE_LIMIT", "UNAVAILABLE", "OVERLOADED")
+    retry_markers = (
+        "429",
+        "503",
+        "504",
+        "RESOURCE_EXHAUSTED",
+        "RATE_LIMIT",
+        "UNAVAILABLE",
+        "OVERLOADED",
+        "TIMED OUT",
+        "TIMEOUT",
+    )
     return any(marker in text for marker in retry_markers)
 
 
@@ -309,10 +347,17 @@ def extract_multimodal_with_gemini(
     }
 
     started_at = time.perf_counter()
+    deadline = started_at + _GEMINI_TOTAL_BUDGET_SECONDS
     last_error: Exception | None = None
 
     for idx, (api_key, model_name) in enumerate(attempt_plan):
-        client = genai.Client(api_key=api_key)
+        remaining = deadline - time.perf_counter()
+        if remaining <= 1.0:
+            last_error = TimeoutError("Batas waktu ekstraksi AI terlampaui.")
+            break
+
+        attempt_timeout = min(_GEMINI_PER_ATTEMPT_TIMEOUT_SECONDS, remaining)
+        client = _get_gemini_client(api_key)
         try:
             interaction = client.interactions.create(
                 model=model_name,
@@ -324,6 +369,7 @@ def extract_multimodal_with_gemini(
                 store=False,
                 generation_config=generation_config,
                 response_format=response_format,
+                timeout=attempt_timeout,
             )
 
             raw_text = _strip_json_fences(_extract_text_from_interaction(interaction))
@@ -341,7 +387,7 @@ def extract_multimodal_with_gemini(
         except Exception as exc:
             last_error = exc
             has_next = idx + 1 < len(attempt_plan)
-            if has_next and _is_retryable_gemini_error(exc):
+            if has_next and _is_retryable_gemini_error(exc) and (deadline - time.perf_counter()) > 2.0:
                 logger.warning(
                     "Gemini call failed with retryable error on model=%s (attempt %d/%d); rotating fallback.",
                     model_name,
@@ -352,6 +398,11 @@ def extract_multimodal_with_gemini(
             break
 
     logger.error("Gemini extraction failed after %d attempt(s): %s", len(attempt_plan), type(last_error).__name__)
+    if isinstance(last_error, (httpx.TimeoutException, TimeoutError)):
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail="Layanan AI membutuhkan waktu terlalu lama. Silakan rekam atau foto ulang.",
+        ) from last_error
     if last_error is not None and _is_retryable_gemini_error(last_error):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

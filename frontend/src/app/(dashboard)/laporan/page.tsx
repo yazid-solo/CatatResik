@@ -13,33 +13,54 @@ import type { ReportPeriod, ReportSummary } from "@/lib/types";
 type LaporanTab = "tutup_kas" | "daftar_harga";
 
 export default function LaporanPage() {
-  const { shop, userEmail, refreshVersion, triggerRefresh, logout } = useDashboard();
+  const {
+    shop,
+    userEmail,
+    dailySummary,
+    loadingSummary,
+    refreshVersion,
+    triggerRefresh,
+    logout,
+  } = useDashboard();
 
   const [tab, setTab] = useState<LaporanTab>("tutup_kas");
   const [period, setPeriod] = useState<ReportPeriod>("daily");
-  const [summary, setSummary] = useState<ReportSummary | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [weeklySummary, setWeeklySummary] = useState<ReportSummary | null>(null);
+  const [loadingWeekly, setLoadingWeekly] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadSummary = useCallback(async (selectedPeriod: ReportPeriod) => {
-    setLoading(true);
+  const loadWeeklySummary = useCallback(async (signal?: AbortSignal) => {
+    setLoadingWeekly(true);
     setError(null);
     try {
-      const data = await getReportSummary(selectedPeriod);
-      setSummary(data);
+      const data = await getReportSummary("weekly", signal);
+      if (signal?.aborted) return;
+      setWeeklySummary(data);
     } catch (err: unknown) {
+      if (signal?.aborted || (err instanceof DOMException && err.name === "AbortError")) return;
       setError(err instanceof ApiError ? err.message : "Gagal memuat laporan Tutup Kas.");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) {
+        setLoadingWeekly(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    if (!shop) return;
-    if (tab === "tutup_kas") {
-      void loadSummary(period);
-    }
-  }, [shop, tab, period, loadSummary, refreshVersion]);
+    if (!shop || tab !== "tutup_kas" || period !== "weekly") return;
+    const controller = new AbortController();
+    void loadWeeklySummary(controller.signal);
+    return () => controller.abort();
+  }, [shop, tab, period, loadWeeklySummary, refreshVersion]);
+
+  // Untuk periode harian, pakai langsung dailySummary dari DashboardProvider (tanpa double-fetch).
+  const summary = period === "daily" ? dailySummary : weeklySummary;
+  const loading = period === "daily" ? loadingSummary : loadingWeekly;
+
+  const handleRefreshSummary = () => {
+    setError(null);
+    triggerRefresh();
+  };
 
   return (
     <div className="space-y-4">
@@ -61,7 +82,7 @@ export default function LaporanPage() {
         {tab === "tutup_kas" && (
           <button
             type="button"
-            onClick={() => void loadSummary(period)}
+            onClick={handleRefreshSummary}
             aria-label="Muat ulang laporan Tutup Kas"
             className="press-feedback flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65] hover:text-[#0F766E]"
           >
@@ -81,11 +102,10 @@ export default function LaporanPage() {
           role="tab"
           aria-selected={tab === "tutup_kas"}
           onClick={() => setTab("tutup_kas")}
-          className={`min-h-[46px] rounded-[10px] text-sm font-bold transition-colors ${
-            tab === "tutup_kas"
+          className={`min-h-[46px] rounded-[10px] text-sm font-bold transition-colors ${tab === "tutup_kas"
               ? "bg-[#0F766E] text-[#FFFFFF]"
               : "text-[#525B65] hover:text-[#111827]"
-          }`}
+            }`}
         >
           Tutup Kas
         </button>
@@ -94,11 +114,10 @@ export default function LaporanPage() {
           role="tab"
           aria-selected={tab === "daftar_harga"}
           onClick={() => setTab("daftar_harga")}
-          className={`min-h-[46px] rounded-[10px] text-sm font-bold transition-colors ${
-            tab === "daftar_harga"
+          className={`min-h-[46px] rounded-[10px] text-sm font-bold transition-colors ${tab === "daftar_harga"
               ? "bg-[#0F766E] text-[#FFFFFF]"
               : "text-[#525B65] hover:text-[#111827]"
-          }`}
+            }`}
         >
           Daftar Harga
         </button>
@@ -111,22 +130,20 @@ export default function LaporanPage() {
             <button
               type="button"
               onClick={() => setPeriod("daily")}
-              className={`press-feedback min-h-[44px] rounded-full border px-4 text-xs font-bold ${
-                period === "daily"
+              className={`press-feedback min-h-[44px] rounded-full border px-4 text-xs font-bold ${period === "daily"
                   ? "border-[#0F766E] bg-[#F0FDFA] text-[#0F766E]"
                   : "border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65]"
-              }`}
+                }`}
             >
               Hari Ini
             </button>
             <button
               type="button"
               onClick={() => setPeriod("weekly")}
-              className={`press-feedback min-h-[44px] rounded-full border px-4 text-xs font-bold ${
-                period === "weekly"
+              className={`press-feedback min-h-[44px] rounded-full border px-4 text-xs font-bold ${period === "weekly"
                   ? "border-[#0F766E] bg-[#F0FDFA] text-[#0F766E]"
                   : "border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65]"
-              }`}
+                }`}
             >
               7 Hari (Mingguan)
             </button>
