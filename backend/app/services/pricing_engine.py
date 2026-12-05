@@ -328,7 +328,12 @@ def _price_laundry_order(
     calculated_total = sum(
         item.subtotal_idr for item in priced_items if item.subtotal_idr is not None
     )
-    has_unpriced = any(item.needs_price_pick for item in priced_items)
+    has_unpriced = any(item.needs_price_pick for item in priced_items) or len(priced_items) == 0
+
+    if not priced_items and not warnings:
+        warnings.append(
+            "Belum ada item layanan yang terbaca jelas. Anda dapat mengulang rekaman/foto atau menambah item secara manual."
+        )
 
     discrepancy: TotalDiscrepancy | None = None
     if not has_unpriced:

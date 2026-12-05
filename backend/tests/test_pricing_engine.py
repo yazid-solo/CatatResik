@@ -387,3 +387,18 @@ def test_inactive_draft_service_not_auto_matched() -> None:
     assert result.items[0].needs_price_pick is True
     assert result.items[0].matched_service_id is None
 
+
+def test_empty_noisy_extraction_flags_unpriced_and_adds_helpful_warning() -> None:
+    """When noisy audio or blurry receipt yields no items, warn clearly instead of silent Rp0."""
+    extracted = GeminiExtractionOutput(
+        doc_type="ORDER_LAUNDRY",
+        transcript_or_summary="Suara sekitar terlalu ramai",
+        items=[],
+    )
+
+    result = calculate_extraction_pricing(extracted, WF_EXPRESS_CATALOG)
+    assert result.calculated_total_idr == 0
+    assert result.has_unpriced_items is True
+    assert len(result.warnings) >= 1
+    assert "Belum ada item layanan" in result.warnings[0]
+

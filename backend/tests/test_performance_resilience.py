@@ -291,3 +291,103 @@ def test_ai_extract_does_not_block_asyncio_event_loop() -> None:
     assert health_status == 200
     # If extract_from_media blocked the event loop, /health would wait >= 0.30s.
     assert health_elapsed < 0.20
+
+
+def test_gemini_uses_high_resolution_for_small_text_images_with_400_fallback() -> None:
+    """Images must pass resolution='high' for tiny receipt OCR and fall back cleanly if rejected."""
+    _clear_gemini_routing_state()
+    test_settings = Settings(
+        gemini_api_key="AQ.test-key",
+        gemini_api_key_fallback="",
+        gemini_model="gemini-4-hydrogen",
+        gemini_fallback_model="",
+    )
+    seen_media_blocks: list[dict[str, object]] = []
+    seen_instructions: list[str] = []
+    valid_json = json.dumps(
+        {
+            "doc_type": "ORDER_LAUNDRY",
+            "transcript_or_summary": "Nota kecil 3,5 kg R1",
+            "customer_name": "Bu Ani",
+            "items": [{"raw_label": "R1", "qty": 3.5, "unit": "kg"}],
+            "expense_items": [],
+        }
+    )
+
+    def _fake_create(**kwargs: object) -> SimpleNamespace:
+        inputs = kwargs["input"]
+        assert isinstance(inputs, list)
+        media = dict(inputs[1])
+        seen_media_blocks.append(media)
+        seen_instructions.append(str(kwargs.get("system_instruction", "")))
+        if len(seen_media_blocks) == 1:
+            raise ValueError("400 INVALID_ARGUMENT: unsupported field resolution")
+        return SimpleNamespace(output_text=valid_json)
+
+    fake_client = MagicMock()
+    fake_client.interactions.create.side_effect = _fake_create
+    jpeg_bytes = b"\xff\xd8\xff\xe0" + b"\x00" * 32
+
+    with patch("app.services.gemini_service._get_gemini_client", return_value=fake_client):
+        result = extract_multimodal_with_gemini(
+            file_bytes=jpeg_bytes,
+            mime_type="image/jpeg",
+            shop_name="Laundry WF Express",
+            catalog=[],
+            settings=test_settings,
+        )
+
+    assert result.output.customer_name == "Bu Ani"
+    assert seen_media_blocks[0].get("resolution") == "high"
+    assert "resolution" not in seen_media_blocks[1]
+    assert "TULISAN KECIL" in seen_instructions[0]
+    _clear_gemini_routing_state()
+
+
+def test_gemini_audio_includes_noisy_background_speaker_isolation_rules() -> None:
+    """Audio extraction must instruct Gemini to isolate foreground speaker from noisy background chatter."""
+    _clear_gemini_routing_state()
+    test_settings = Settings(
+        gemini_api_key="AQ.test-key",
+        gemini_api_key_fallback="",
+        gemini_model="gemini-4-hydrogen",
+        gemini_fallback_model="",
+    )
+    captured: dict[str, object] = {}
+    valid_json = json.dumps(
+        {
+            "doc_type": "ORDER_LAUNDRY",
+            "transcript_or_summary": "Mas Andi 2 kilo R1",
+            "customer_name": "Mas Andi",
+            "items": [{"raw_label": "R1", "qty": 2, "unit": "kg"}],
+            "expense_items": [],
+        }
+    )
+
+    def _fake_create(**kwargs: object) -> SimpleNamespace:
+        captured["input"] = kwargs["input"]
+        captured["system_instruction"] = kwargs["system_instruction"]
+        return SimpleNamespace(output_text=valid_json)
+
+    fake_client = MagicMock()
+    fake_client.interactions.create.side_effect = _fake_create
+    webm_bytes = b"\x1a\x45\xdf\xa3" + b"\x00" * 32
+
+    with patch("app.services.gemini_service._get_gemini_client", return_value=fake_client):
+        result = extract_multimodal_with_gemini(
+            file_bytes=webm_bytes,
+            mime_type="audio/webm",
+            shop_name="Laundry WF Express",
+            catalog=[],
+            settings=test_settings,
+        )
+
+    assert result.output.customer_name == "Mas Andi"
+    inputs = captured["input"]
+    assert isinstance(inputs, list)
+    assert inputs[1]["type"] == "audio"
+    assert "resolution" not in inputs[1]
+    instruction = str(captured["system_instruction"])
+    assert "RUANG KASIR BERISIK" in instruction
+    assert "pembicara utama" in instruction
+    _clear_gemini_routing_state()

@@ -3,13 +3,15 @@
 /**
  * Utilitas media client-side:
  * - Deteksi codec MediaRecorder lintas Android (`audio/webm`) & iOS (`audio/mp4`)
- * - Kompresi foto dari live kamera (`<video>`) maupun berkas gambar via HTML `<canvas>`
- *   ke lebar maks `1280px` & ukuran `< 500 KB`
+ * - Kompresi foto berketajaman tinggi (OCR-grade) dari kamera live, `ImageCapture.takePhoto()`,
+ *   maupun berkas galeri via HTML `<canvas>` ke lebar maks `1280px` (tinggi maks `1920px` agar
+ *   struk panjang & screenshot QRIS potret tetap terbaca tajam) dengan target `< 460 KB` (`< 500 KB`)
  */
 
 export const MAX_AUDIO_DURATION_SECONDS = 30;
-export const MAX_IMAGE_DIMENSION_PX = 1024;
-export const TARGET_IMAGE_MAX_BYTES = 260 * 1024; // 260 KB agar upload & baca AI jauh lebih cepat (< 500 KB)
+export const MAX_IMAGE_DIMENSION_PX = 1280;
+export const MAX_IMAGE_HEIGHT_PX = 1920;
+export const TARGET_IMAGE_MAX_BYTES = 460 * 1024; // < 500 KB namun tetap tajam untuk tulisan struk kecil
 export const HARD_UPLOAD_MAX_BYTES = 4 * 1024 * 1024; // 4 MB batas Backend
 export const MAX_RAW_INPUT_IMAGE_BYTES = 25 * 1024 * 1024; // 25 MB anti OOM browser
 
@@ -50,9 +52,9 @@ export interface CompressedImageResult {
   previewUrl: string;
 }
 
-function loadImageElement(file: File): Promise<HTMLImageElement> {
+function loadImageElement(sourceBlob: Blob): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
+    const url = URL.createObjectURL(sourceBlob);
     const img = new Image();
     img.onload = () => {
       URL.revokeObjectURL(url);
@@ -81,7 +83,9 @@ function canvasToJpegBlob(canvas: HTMLCanvasElement, quality: number): Promise<B
 
 /**
  * Helper bersama untuk mengompresi sumber visual (`<img>` atau `<video>`)
- * lewat HTML `<canvas>` ke maks `1280px` dan target `< 500 KB`.
+ * lewat HTML `<canvas>` dengan ketajaman OCR untuk tulisan struk/nota kecil:
+ * - Lebar maks `1280px` & tinggi maks `1920px` (struk vertikal/screenshot QRIS panjang tidak tergerus buram)
+ * - Kualitas awal JPEG `0.90` dengan batas bawah aman `0.68` agar angka kecil tetap tegas
  */
 async function compressVisualSource(
   source: HTMLImageElement | HTMLVideoElement,
@@ -93,7 +97,7 @@ async function compressVisualSource(
     throw new Error("Foto tidak terbaca dengan benar. Silakan ambil foto ulang.");
   }
 
-  let scale = Math.min(1, MAX_IMAGE_DIMENSION_PX / Math.max(naturalW, naturalH));
+  let scale = Math.min(1, MAX_IMAGE_DIMENSION_PX / naturalW, MAX_IMAGE_HEIGHT_PX / naturalH);
   let width = Math.max(1, Math.round(naturalW * scale));
   let height = Math.max(1, Math.round(naturalH * scale));
 
@@ -109,24 +113,27 @@ async function compressVisualSource(
     // Latar putih untuk PNG transparan agar tulisan nota tetap kontras saat jadi JPEG.
     ctx.fillStyle = "#FFFFFF";
     ctx.fillRect(0, 0, w, h);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
     ctx.drawImage(source, 0, 0, w, h);
     return canvasToJpegBlob(canvas, quality);
   };
 
-  let quality = 0.8;
+  let quality = 0.9;
   let blob = await renderAtSize(width, height, quality);
 
-  // Turunkan kualitas bertahap hingga < 500 KB; bila masih di atas 500 KB, perkecil dimensi.
-  while (blob.size > TARGET_IMAGE_MAX_BYTES && quality > 0.45) {
-    quality = Math.max(0.45, Number((quality - 0.1).toFixed(2)));
+  // Turunkan kualitas secara halus (tetap >= 0.68 agar huruf & angka kecil tidak hancur artefak JPEG).
+  while (blob.size > TARGET_IMAGE_MAX_BYTES && quality > 0.68) {
+    quality = Math.max(0.68, Number((quality - 0.06).toFixed(2)));
     blob = await renderAtSize(width, height, quality);
   }
 
+  // Jika masih di atas target (misal foto penuh tekstur padat), perkecil dimensi sedikit dengan kualitas tetap tajam.
   if (blob.size > TARGET_IMAGE_MAX_BYTES) {
-    scale = scale * 0.78;
-    width = Math.max(320, Math.round(naturalW * scale));
-    height = Math.max(320, Math.round(naturalH * scale));
-    blob = await renderAtSize(width, height, 0.72);
+    scale = scale * 0.84;
+    width = Math.max(480, Math.round(naturalW * scale));
+    height = Math.max(480, Math.round(naturalH * scale));
+    blob = await renderAtSize(width, height, 0.78);
   }
 
   if (blob.size > HARD_UPLOAD_MAX_BYTES) {
@@ -146,7 +153,7 @@ async function compressVisualSource(
 }
 
 /**
- * Ambil satu frame langsung dari stream kamera `<video>` lalu kompres ke JPEG `< 500 KB`.
+ * Ambil satu frame langsung dari stream kamera `<video>` lalu kompres ke JPEG tajam `< 500 KB`.
  */
 export async function compressVideoFrameForUpload(
   video: HTMLVideoElement,
@@ -156,6 +163,25 @@ export async function compressVideoFrameForUpload(
     throw new Error("Kamera belum siap. Tunggu gambar tampil sebentar lalu tekan Ambil Foto.");
   }
   return compressVisualSource(video, video.videoWidth, video.videoHeight, filename);
+}
+
+/**
+ * Kompres foto resolusi penuh hasil `ImageCapture.takePhoto()` ke JPEG tajam `<= 1280px` & `< 500 KB`.
+ */
+export async function compressPhotoBlobForUpload(
+  photoBlob: Blob,
+  filename = `kamera_${Date.now()}.jpg`,
+): Promise<CompressedImageResult> {
+  if (!photoBlob || photoBlob.size === 0) {
+    throw new Error("Foto tidak terbaca dengan benar. Silakan ambil foto ulang.");
+  }
+  const img = await loadImageElement(photoBlob);
+  return compressVisualSource(
+    img,
+    img.naturalWidth || img.width,
+    img.naturalHeight || img.height,
+    filename,
+  );
 }
 
 const ACCEPTED_IMAGE_TYPES = new Set([
@@ -169,7 +195,7 @@ const ACCEPTED_IMAGE_TYPES = new Set([
 
 /**
  * Kompres foto nota/struk/QRIS dari galeri/berkas via HTML `<canvas>` ke lebar maks `1280px`
- * dan target ukuran `< 500 KB` (menjaga batas 4 MB Backend & mempercepat unggahan di HP).
+ * (tinggi maks `1920px`) dan target ukuran `< 500 KB` agar tulisan kecil tetap terbaca jernih.
  */
 export async function compressImageForUpload(file: File): Promise<CompressedImageResult> {
   const mime = (file.type || "").toLowerCase();
