@@ -1,9 +1,11 @@
 "use client";
 
 import { Check, Copy, Loader2, MessageCircle, Pencil, Phone, X } from "lucide-react";
+import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 
 import { ApiError } from "@/lib/api-client";
+import { OVERLAY_TRANSITION, SPRING_SHEET } from "@/lib/motion-presets";
 import type { Transaction } from "@/lib/types";
 import {
   buildWaLink,
@@ -189,16 +191,24 @@ export function WhatsAppMenuModal({
   };
 
   return (
-    <div
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={OVERLAY_TRANSITION}
       className="fixed inset-0 z-50 flex items-end justify-center bg-[#111827]/50 p-0 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={`Kirim WhatsApp ${transaction.receipt_code}`}
       onClick={onClose}
     >
-      <div
+      <motion.div
+        initial={{ opacity: 0, y: 24, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 18, scale: 0.98 }}
+        transition={SPRING_SHEET}
         data-lenis-prevent
-        className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-[20px] border border-[#E5E7E2] bg-[#FFFFFF] p-4 pb-safe sm:rounded-[16px] sm:p-5"
+        className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-[20px] border border-[#E5E7E2] bg-[#FFFFFF] p-4 pb-safe shadow-2xl sm:rounded-[16px] sm:p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E5E7E2] sm:hidden" />
@@ -384,7 +394,7 @@ export function WhatsAppMenuModal({
             )}
           </button>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }

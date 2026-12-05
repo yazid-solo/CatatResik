@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Store,
 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
 
 import { DailyCloseCard } from "@/components/DailyCloseCard";
@@ -19,6 +20,7 @@ import { PriceCatalogManager } from "@/components/PriceCatalogManager";
 import { SplitWords } from "@/components/SplitWords";
 import { ApiError, downloadReportExcel, getReportSummary } from "@/lib/api-client";
 import { currentMonthWIB, formatYearMonthLabel, shiftYearMonth } from "@/lib/format";
+import { CONTENT_TRANSITION, EXPAND_TRANSITION, SPRING_TAB } from "@/lib/motion-presets";
 import type { ReportPeriod, ReportSummary } from "@/lib/types";
 
 type LaporanTab = "tutup_kas" | "daftar_harga";
@@ -160,40 +162,54 @@ export default function LaporanPage() {
         )}
       </div>
 
-      {/* Segmented Switch Besar: Tutup Kas | Daftar Harga */}
+      {/* Segmented Switch Besar: Tutup Kas | Daftar Harga (geser halus layoutId) */}
       <div
         role="tablist"
         aria-label="Pilih Tutup Kas atau Daftar Harga"
-        className="grid grid-cols-2 rounded-[14px] border border-[#E5E7E2] bg-[#FFFFFF] p-1"
+        className="grid grid-cols-2 rounded-[14px] border border-[#E5E7E2] bg-[#FFFFFF] p-1 shadow-2xs"
       >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "tutup_kas"}
-          onClick={() => setTab("tutup_kas")}
-          className={`min-h-[46px] rounded-[10px] text-sm font-bold transition-colors ${tab === "tutup_kas"
-              ? "bg-[#0F766E] text-[#FFFFFF]"
-              : "text-[#525B65] hover:text-[#111827]"
-            }`}
-        >
-          Tutup Kas
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "daftar_harga"}
-          onClick={() => setTab("daftar_harga")}
-          className={`min-h-[46px] rounded-[10px] text-sm font-bold transition-colors ${tab === "daftar_harga"
-              ? "bg-[#0F766E] text-[#FFFFFF]"
-              : "text-[#525B65] hover:text-[#111827]"
-            }`}
-        >
-          Daftar Harga
-        </button>
+        {(
+          [
+            { id: "tutup_kas", label: "Tutup Kas" },
+            { id: "daftar_harga", label: "Daftar Harga" },
+          ] as const
+        ).map((item) => {
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setTab(item.id)}
+              className={`relative min-h-[46px] rounded-[10px] text-sm font-bold transition-colors ${
+                active ? "text-[#FFFFFF]" : "text-[#525B65] hover:text-[#111827]"
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="laporan-main-tab"
+                  transition={SPRING_TAB}
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-[10px] bg-[#0F766E]"
+                />
+              )}
+              <span className="relative z-10">{item.label}</span>
+            </button>
+          );
+        })}
       </div>
 
+      <AnimatePresence mode="wait" initial={false}>
       {tab === "tutup_kas" ? (
-        <div className="space-y-4">
+        <motion.div
+          key="tab-tutup-kas"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={CONTENT_TRANSITION}
+          className="space-y-4"
+        >
           {/* Pemilih Periode: Hari Ini | 7 Hari | Bulanan + Tombol Unduh Excel */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div
@@ -213,13 +229,21 @@ export default function LaporanPage() {
                       setError(null);
                       setPeriod(opt.id);
                     }}
-                    className={`press-feedback min-h-[44px] rounded-full border px-4 text-xs font-bold transition-colors ${
+                    className={`press-feedback relative min-h-[44px] rounded-full border px-4 text-xs font-bold transition-colors ${
                       active
-                        ? "border-[#0F766E] bg-[#F0FDFA] text-[#0F766E]"
+                        ? "border-transparent text-[#0F766E]"
                         : "border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65] hover:border-[#0F766E]/40 hover:text-[#111827]"
                     }`}
                   >
-                    {opt.label}
+                    {active && (
+                      <motion.span
+                        layoutId="laporan-period-pill"
+                        transition={SPRING_TAB}
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-full border border-[#0F766E] bg-[#F0FDFA]"
+                      />
+                    )}
+                    <span className="relative z-10">{opt.label}</span>
                   </button>
                 );
               })}
@@ -241,8 +265,16 @@ export default function LaporanPage() {
           </div>
 
           {/* Navigasi Bulan (khusus mode Bulanan: Bulan Ini, Bulan Kemarin, & bulan-bulan sebelumnya) */}
+          <AnimatePresence initial={false}>
           {period === "monthly" && (
-            <div className="space-y-2">
+            <motion.div
+              key="month-nav"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={EXPAND_TRANSITION}
+              className="space-y-2 overflow-hidden"
+            >
               <div className="flex items-center justify-between gap-2 rounded-[14px] border border-[#E5E7E2] bg-[#FFFFFF] p-1.5">
                 <button
                   type="button"
@@ -321,8 +353,9 @@ export default function LaporanPage() {
                   Bulan Kemarin ({formatYearMonthLabel(previousMonth)})
                 </button>
               </div>
-            </div>
+            </motion.div>
           )}
+          </AnimatePresence>
 
           {error && (
             <div
@@ -369,10 +402,19 @@ export default function LaporanPage() {
               <span>Keluar Akun</span>
             </button>
           </section>
-        </div>
+        </motion.div>
       ) : (
-        <PriceCatalogManager onCatalogChanged={triggerRefresh} />
+        <motion.div
+          key="tab-daftar-harga"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={CONTENT_TRANSITION}
+        >
+          <PriceCatalogManager onCatalogChanged={triggerRefresh} />
+        </motion.div>
       )}
+      </AnimatePresence>
     </div>
   );
 }

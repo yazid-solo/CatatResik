@@ -1,8 +1,10 @@
 "use client";
 
 import { ArrowRight, Banknote, CreditCard, Wallet } from "lucide-react";
+import { motion } from "motion/react";
 import Link from "next/link";
 
+import { RevealSequence } from "@/components/RevealSequence";
 import { SplitWords } from "@/components/SplitWords";
 import {
   formatIsoDateLabel,
@@ -10,6 +12,7 @@ import {
   formatIsoMonthYearLabel,
   formatRupiah,
 } from "@/lib/format";
+import { EASE_OUT_EXPO } from "@/lib/motion-presets";
 import type { ReportSummary } from "@/lib/types";
 
 interface DailyCloseCardProps {
@@ -43,17 +46,22 @@ export function DailyCloseCard({ summary, shopName }: DailyCloseCardProps) {
       : summary.daily_breakdown;
 
   return (
-    <section
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.34, ease: EASE_OUT_EXPO }}
       aria-label="Rekonsiliasi Tutup Kas"
       className="ledger-card overflow-hidden"
     >
+      <RevealSequence immediate stagger={0.055} yOffset={12}>
       {/* Kepala struk */}
-      <div className="border-b border-dashed border-[#E5E7E2] bg-[#FFFFFF] px-4 py-4 sm:px-5">
+      <div data-reveal-item className="border-b border-dashed border-[#E5E7E2] bg-[#FFFFFF] px-4 py-4 sm:px-5">
         <p className="text-[11px] font-bold uppercase tracking-wider text-[#0F766E]">
           {shopName}
         </p>
         <SplitWords
           as="h2"
+          immediate
           text={periodTitle}
           className="mt-0.5 text-base font-bold text-[#111827]"
         />
@@ -63,7 +71,7 @@ export function DailyCloseCard({ summary, shopName }: DailyCloseCardProps) {
       </div>
 
       {/* Blok Utama 1: Saldo Laci Tunai (uang fisik di meja kasir) */}
-      <div className="border-b border-dashed border-[#E5E7E2] bg-[#F0FDFA]/70 px-4 py-4 sm:px-5">
+      <div data-reveal-item className="border-b border-dashed border-[#E5E7E2] bg-[#F0FDFA]/70 px-4 py-4 sm:px-5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Banknote className="h-4 w-4 text-[#0F766E]" />
@@ -97,7 +105,7 @@ export function DailyCloseCard({ summary, shopName }: DailyCloseCardProps) {
       </div>
 
       {/* Blok 2: Mutasi QRIS & Transfer (Non-Tunai) */}
-      <div className="border-b border-dashed border-[#E5E7E2] px-4 py-4 sm:px-5">
+      <div data-reveal-item className="border-b border-dashed border-[#E5E7E2] px-4 py-4 sm:px-5">
         <div className="flex items-center gap-2">
           <CreditCard className="h-4 w-4 text-[#525B65]" />
           <span className="text-xs font-bold uppercase tracking-wide text-[#525B65]">
@@ -122,7 +130,7 @@ export function DailyCloseCard({ summary, shopName }: DailyCloseCardProps) {
       </div>
 
       {/* Blok 3: Ringkasan Total & Laba Bersih Kas */}
-      <div className="border-b border-dashed border-[#E5E7E2] px-4 py-4 sm:px-5">
+      <div data-reveal-item className="border-b border-dashed border-[#E5E7E2] px-4 py-4 sm:px-5">
         <div className="space-y-1.5 text-xs">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[#525B65]">Total Pemasukan Lunas</span>
@@ -156,7 +164,8 @@ export function DailyCloseCard({ summary, shopName }: DailyCloseCardProps) {
       {/* Blok 4: Total Piutang Aktif (lintas hari) */}
       <Link
         href="/tunggakan"
-        className="press-feedback flex min-h-[54px] items-center justify-between gap-3 bg-[#FEF3C7]/45 px-4 py-3 text-xs transition-colors hover:bg-[#FEF3C7]/75 sm:px-5"
+        data-reveal-item
+        className="group press-feedback flex min-h-[54px] items-center justify-between gap-3 bg-[#FEF3C7]/45 px-4 py-3 text-xs transition-colors hover:bg-[#FEF3C7]/75 sm:px-5"
       >
         <div>
           <p className="font-bold text-[#B45309]">
@@ -170,13 +179,13 @@ export function DailyCloseCard({ summary, shopName }: DailyCloseCardProps) {
           <span className="num-tabular text-sm font-bold text-[#B45309]">
             {formatRupiah(summary.total_piutang_aktif)}
           </span>
-          <ArrowRight className="h-4 w-4 text-[#B45309]" />
+          <ArrowRight className="h-4 w-4 text-[#B45309] transition-transform duration-200 group-hover:translate-x-0.5" />
         </div>
       </Link>
 
       {/* Rincian harian untuk periode 7 Hari & Bulanan (vertikal, bebas scroll tabel horizontal) */}
       {showBreakdown ? (
-        <div className="border-t border-[#E5E7E2] bg-[#F7F8F6]/60 px-4 py-3.5 sm:px-5">
+        <div data-reveal-item className="border-t border-[#E5E7E2] bg-[#F7F8F6]/60 px-4 py-3.5 sm:px-5">
           <p className="mb-2.5 text-[11px] font-bold uppercase tracking-wider text-[#525B65]">
             {summary.period === "weekly"
               ? "Rincian per Hari (7 Hari Terakhir)"
@@ -193,7 +202,7 @@ export function DailyCloseCard({ summary, shopName }: DailyCloseCardProps) {
               return (
                 <div
                   key={day.cash_date}
-                  className="flex items-center justify-between gap-2 rounded-[10px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 py-2 text-xs"
+                  className="ledger-card-interactive flex items-center justify-between gap-2 rounded-[10px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 py-2 text-xs transition-[transform,border-color,box-shadow] duration-200"
                 >
                   <div>
                     <p className="font-semibold text-[#111827]">
@@ -221,10 +230,11 @@ export function DailyCloseCard({ summary, shopName }: DailyCloseCardProps) {
           </div>
         </div>
       ) : summary.period === "monthly" ? (
-        <div className="border-t border-[#E5E7E2] bg-[#F7F8F6]/60 px-4 py-3.5 text-center text-xs text-[#525B65] sm:px-5">
+        <div data-reveal-item className="border-t border-[#E5E7E2] bg-[#F7F8F6]/60 px-4 py-3.5 text-center text-xs text-[#525B65] sm:px-5">
           Belum ada transaksi lunas tercatat pada {monthYearLabel}.
         </div>
       ) : null}
-    </section>
+      </RevealSequence>
+    </motion.section>
   );
 }

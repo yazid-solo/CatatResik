@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight, CheckCircle2, MessageCircle, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import {
   createContext,
@@ -27,6 +28,7 @@ import {
 import { isSupabaseConfigured } from "@/lib/env";
 import { formatFileSize, formatRupiah, transactionTitle } from "@/lib/format";
 import type { CompressedImageResult } from "@/lib/media";
+import { SPRING_TOAST } from "@/lib/motion-presets";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { ProofKind, ReportSummary, Shop, Transaction } from "@/lib/types";
 import type { WaTemplateId } from "@/lib/whatsapp";
@@ -748,86 +750,102 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     <DashboardContext.Provider value={value}>
       {children}
 
-      {/* Bottom Sheet Konfirmasi 1-Tap (hanya di-mount saat ada hasil ekstraksi) */}
-      {pendingExtraction && (
-        <ConfirmationSheet
-          pending={pendingExtraction}
-          shopName={shop?.shop_name || "Laundry"}
-          onClose={handleCloseSheet}
-          onRetryInput={handleRetryInput}
-          onSaved={handleTransactionSaved}
-          onConflictRefresh={triggerRefresh}
-          onRequestAttachPhoto={openDraftProofCamera}
-        />
-      )}
+      {/* Bottom Sheet Konfirmasi 1-Tap (animasi masuk/keluar halus via AnimatePresence) */}
+      <AnimatePresence>
+        {pendingExtraction && (
+          <ConfirmationSheet
+            key="confirmation-sheet"
+            pending={pendingExtraction}
+            shopName={shop?.shop_name || "Laundry"}
+            onClose={handleCloseSheet}
+            onRetryInput={handleRetryInput}
+            onSaved={handleTransactionSaved}
+            onConflictRefresh={triggerRefresh}
+            onRequestAttachPhoto={openDraftProofCamera}
+          />
+        )}
+      </AnimatePresence>
 
-      {/* Modal WhatsApp 3 Template + Fallback (hanya di-mount saat dibuka) */}
-      {waModalTx && (
-        <WhatsAppMenuModal
-          open
-          transaction={waModalTx}
-          shopName={shop?.shop_name || "Laundry"}
-          initialTemplate={waModalTemplate}
-          onSaveContact={updateCustomerWa}
-          onClose={closeWaModal}
-        />
-      )}
+      {/* Modal WhatsApp 3 Template + Fallback */}
+      <AnimatePresence>
+        {waModalTx && (
+          <WhatsAppMenuModal
+            key="wa-menu-modal"
+            open
+            transaction={waModalTx}
+            shopName={shop?.shop_name || "Laundry"}
+            initialTemplate={waModalTemplate}
+            onSaveContact={updateCustomerWa}
+            onClose={closeWaModal}
+          />
+        )}
+      </AnimatePresence>
 
       {/* Modal Kamera Langsung di lapisan paling atas agar bisa dibuka dari atas modal lain */}
-      {cameraTarget && (
-        <CameraCaptureModal
-          open
-          title={cameraModalProps.title}
-          subtitle={cameraModalProps.subtitle}
-          confirmLabel={cameraModalProps.confirmLabel}
-          capturedHint={cameraModalProps.capturedHint}
-          onClose={closeCameraModal}
-          onPhotoReady={handleCameraPhotoReady}
-        />
-      )}
+      <AnimatePresence>
+        {cameraTarget && (
+          <CameraCaptureModal
+            key="camera-capture-modal"
+            open
+            title={cameraModalProps.title}
+            subtitle={cameraModalProps.subtitle}
+            confirmLabel={cameraModalProps.confirmLabel}
+            capturedHint={cameraModalProps.capturedHint}
+            onClose={closeCameraModal}
+            onPhotoReady={handleCameraPhotoReady}
+          />
+        )}
+      </AnimatePresence>
 
-      {/* Post-Save Smart Toast (5 detik dengan pintasan 1-tap Kirim WA) */}
-      {smartToast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed inset-x-3 top-3 z-50 mx-auto max-w-md sm:inset-x-auto sm:top-5 sm:right-5 sm:w-full"
-        >
-          <div className="flex items-center justify-between gap-2.5 rounded-[14px] border border-[#111827]/15 bg-[#111827] px-3.5 py-3 text-xs text-[#FFFFFF] shadow-lg">
-            <div className="flex min-w-0 items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#4ADE80]" />
-              <span className="num-tabular truncate font-semibold">{smartToast.message}</span>
-            </div>
+      {/* Post-Save Smart Toast (5 detik dengan spring drop-in & pintasan 1-tap Kirim WA) */}
+      <AnimatePresence>
+        {smartToast && (
+          <motion.div
+            key={smartToast.id}
+            initial={{ opacity: 0, y: -18, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -14, scale: 0.96 }}
+            transition={SPRING_TOAST}
+            role="status"
+            aria-live="polite"
+            className="fixed inset-x-3 top-3 z-50 mx-auto max-w-md sm:inset-x-auto sm:top-5 sm:right-5 sm:w-full"
+          >
+            <div className="flex items-center justify-between gap-2.5 rounded-[14px] border border-[#111827]/15 bg-[#111827] px-3.5 py-3 text-xs text-[#FFFFFF] shadow-lg">
+              <div className="flex min-w-0 items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-[#4ADE80]" />
+                <span className="num-tabular truncate font-semibold">{smartToast.message}</span>
+              </div>
 
-            <div className="flex shrink-0 items-center gap-1.5">
-              {smartToast.transaction && (
+              <div className="flex shrink-0 items-center gap-1.5">
+                {smartToast.transaction && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const tx = smartToast.transaction!;
+                      const tpl = smartToast.waTemplate;
+                      setSmartToast(null);
+                      openWhatsAppModal(tx, tpl);
+                    }}
+                    className="press-feedback inline-flex min-h-[36px] items-center gap-1 rounded-[10px] bg-[#16A34A] px-2.5 text-[11px] font-bold text-[#FFFFFF] hover:bg-[#15803D]"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    <span>{smartToast.waLabel || "Kirim WA"}</span>
+                    <ArrowRight className="h-3 w-3" />
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => {
-                    const tx = smartToast.transaction!;
-                    const tpl = smartToast.waTemplate;
-                    setSmartToast(null);
-                    openWhatsAppModal(tx, tpl);
-                  }}
-                  className="inline-flex min-h-[36px] items-center gap-1 rounded-[10px] bg-[#16A34A] px-2.5 text-[11px] font-bold text-[#FFFFFF] hover:bg-[#15803D]"
+                  onClick={() => setSmartToast(null)}
+                  aria-label="Tutup notifikasi"
+                  className="flex h-8 w-8 items-center justify-center rounded-[8px] text-[#FFFFFF]/70 hover:bg-[#FFFFFF]/10 hover:text-[#FFFFFF]"
                 >
-                  <MessageCircle className="h-3.5 w-3.5" />
-                  <span>{smartToast.waLabel || "Kirim WA"}</span>
-                  <ArrowRight className="h-3 w-3" />
+                  <X className="h-4 w-4" />
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setSmartToast(null)}
-                aria-label="Tutup notifikasi"
-                className="flex h-8 w-8 items-center justify-center rounded-[8px] text-[#FFFFFF]/70 hover:bg-[#FFFFFF]/10 hover:text-[#FFFFFF]"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </DashboardContext.Provider>
   );
 }

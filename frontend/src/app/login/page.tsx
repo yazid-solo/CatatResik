@@ -11,10 +11,12 @@ import {
   Mic,
   ShieldCheck,
 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type FormEvent } from "react";
 
 import { BrandMark } from "@/components/BrandMark";
+import { RevealSequence } from "@/components/RevealSequence";
 import { SplitWords } from "@/components/SplitWords";
 import {
   ApiError,
@@ -24,6 +26,7 @@ import {
   syncSupabaseSession,
 } from "@/lib/api-client";
 import { isApiConfigured, isSupabaseConfigured, resolveAppOrigin } from "@/lib/env";
+import { EASE_OUT_EXPO, EXPAND_TRANSITION, SPRING_TAB } from "@/lib/motion-presets";
 import { sanitizeNextPath } from "@/lib/security";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -246,8 +249,8 @@ function LoginFormContent() {
             </p>
           </div>
 
-          <div className="hidden space-y-3 pt-2 lg:block">
-            <div className="ledger-card flex items-start gap-3 p-3.5">
+          <RevealSequence immediate delay={0.18} stagger={0.085} yOffset={16} className="hidden space-y-3 pt-2 lg:block">
+            <div data-reveal-item className="ledger-card ledger-card-interactive flex items-start gap-3 p-3.5">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[#F0FDFA] text-[#0F766E]">
                 <Mic className="h-5 w-5" />
               </div>
@@ -259,7 +262,7 @@ function LoginFormContent() {
               </div>
             </div>
 
-            <div className="ledger-card flex items-start gap-3 p-3.5">
+            <div data-reveal-item className="ledger-card ledger-card-interactive flex items-start gap-3 p-3.5">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[#F0FDFA] text-[#0F766E]">
                 <Camera className="h-5 w-5" />
               </div>
@@ -271,7 +274,7 @@ function LoginFormContent() {
               </div>
             </div>
 
-            <div className="ledger-card flex items-start gap-3 p-3.5">
+            <div data-reveal-item className="ledger-card ledger-card-interactive flex items-start gap-3 p-3.5">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[#F0FDFA] text-[#0F766E]">
                 <BookOpenCheck className="h-5 w-5" />
               </div>
@@ -282,12 +285,17 @@ function LoginFormContent() {
                 </p>
               </div>
             </div>
-          </div>
+          </RevealSequence>
         </section>
 
         {/* Panel kanan — kartu autentikasi nyata (Google OAuth & Email/Sandi) */}
         <section className="lg:col-span-6">
-          <div className="ledger-card mx-auto w-full max-w-md p-5 sm:p-6">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.42, delay: 0.08, ease: EASE_OUT_EXPO }}
+            className="ledger-card mx-auto w-full max-w-md p-5 sm:p-6"
+          >
             {!envReady && (
               <div className="mb-4 flex items-start gap-2.5 rounded-[12px] border border-[#FEF3C7] bg-[#FEF3C7]/70 p-3 text-xs text-[#B45309]">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -320,38 +328,42 @@ function LoginFormContent() {
               <div className="h-px flex-1 bg-[#E5E7E2]" />
             </div>
 
-            {/* Segmented Tab Masuk / Daftar */}
+            {/* Segmented Tab Masuk / Daftar (layoutId geser halus) */}
             <div
               role="tablist"
               aria-label="Pilih masuk atau daftar akun"
               className="grid grid-cols-2 rounded-[12px] border border-[#E5E7E2] bg-[#F7F8F6] p-1"
             >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === "login"}
-                onClick={() => handleModeSwitch("login")}
-                className={`min-h-[44px] rounded-[9px] text-sm font-semibold transition-colors ${
-                  mode === "login"
-                    ? "bg-[#FFFFFF] text-[#0F766E] shadow-xs"
-                    : "text-[#525B65] hover:text-[#111827]"
-                }`}
-              >
-                Masuk
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === "register"}
-                onClick={() => handleModeSwitch("register")}
-                className={`min-h-[44px] rounded-[9px] text-sm font-semibold transition-colors ${
-                  mode === "register"
-                    ? "bg-[#FFFFFF] text-[#0F766E] shadow-xs"
-                    : "text-[#525B65] hover:text-[#111827]"
-                }`}
-              >
-                Daftar Baru
-              </button>
+              {(
+                [
+                  { id: "login", label: "Masuk" },
+                  { id: "register", label: "Daftar Baru" },
+                ] as const
+              ).map((tab) => {
+                const active = mode === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => handleModeSwitch(tab.id)}
+                    className={`relative min-h-[44px] rounded-[9px] text-sm font-semibold transition-colors ${
+                      active ? "text-[#0F766E]" : "text-[#525B65] hover:text-[#111827]"
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="auth-mode-pill"
+                        transition={SPRING_TAB}
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-[9px] bg-[#FFFFFF] shadow-xs"
+                      />
+                    )}
+                    <span className="relative z-10">{tab.label}</span>
+                  </button>
+                );
+              })}
             </div>
 
             {errorMessage && (
@@ -378,27 +390,36 @@ function LoginFormContent() {
             )}
 
             <form onSubmit={handleSubmit} className="mt-4 space-y-3.5" noValidate>
-              {mode === "register" && (
-                <div>
-                  <label
-                    htmlFor="auth-shop-name"
-                    className="mb-1.5 block text-xs font-semibold text-[#111827]"
+              <AnimatePresence initial={false}>
+                {mode === "register" && (
+                  <motion.div
+                    key="register-shop-name"
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={EXPAND_TRANSITION}
+                    className="overflow-hidden"
                   >
-                    Nama Usaha Laundry <span className="text-[#BE123C]">*</span>
-                  </label>
-                  <input
-                    id="auth-shop-name"
-                    type="text"
-                    required
-                    maxLength={120}
-                    value={shopName}
-                    onChange={(e) => setShopName(e.target.value)}
-                    placeholder="Masukkan nama usaha laundry"
-                    autoComplete="organization"
-                    className="min-h-[48px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] px-3.5 text-sm text-[#111827] placeholder:text-[#525B65]/60 focus:border-[#0F766E]"
-                  />
-                </div>
-              )}
+                    <label
+                      htmlFor="auth-shop-name"
+                      className="mb-1.5 block text-xs font-semibold text-[#111827]"
+                    >
+                      Nama Usaha Laundry <span className="text-[#BE123C]">*</span>
+                    </label>
+                    <input
+                      id="auth-shop-name"
+                      type="text"
+                      required
+                      maxLength={120}
+                      value={shopName}
+                      onChange={(e) => setShopName(e.target.value)}
+                      placeholder="Masukkan nama usaha laundry"
+                      autoComplete="organization"
+                      className="min-h-[48px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] px-3.5 text-sm text-[#111827] placeholder:text-[#525B65]/60 focus:border-[#0F766E]"
+                    />
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               <div>
                 <label
@@ -450,31 +471,40 @@ function LoginFormContent() {
                 </div>
               </div>
 
-              {mode === "register" && (
-                <div>
-                  <label
-                    htmlFor="auth-wa"
-                    className="mb-1.5 block text-xs font-semibold text-[#111827]"
+              <AnimatePresence initial={false}>
+                {mode === "register" && (
+                  <motion.div
+                    key="register-wa-field"
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={EXPAND_TRANSITION}
+                    className="overflow-hidden"
                   >
-                    Nomor WhatsApp Toko{" "}
-                    <span className="font-normal text-[#525B65]">(opsional)</span>
-                  </label>
-                  <input
-                    id="auth-wa"
-                    type="tel"
-                    inputMode="tel"
-                    maxLength={32}
-                    value={waNumber}
-                    onChange={(e) => setWaNumber(e.target.value)}
-                    placeholder="Format 08... atau 628..."
-                    autoComplete="tel"
-                    className="num-tabular min-h-[48px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] px-3.5 text-sm text-[#111827] placeholder:text-[#525B65]/60 focus:border-[#0F766E]"
-                  />
-                  <p className="mt-1.5 text-[11px] leading-relaxed text-[#525B65]">
-                    Pendaftaran otomatis menyiapkan profil toko dan 6 preset daftar harga standar laundry.
-                  </p>
-                </div>
-              )}
+                    <label
+                      htmlFor="auth-wa"
+                      className="mb-1.5 block text-xs font-semibold text-[#111827]"
+                    >
+                      Nomor WhatsApp Toko{" "}
+                      <span className="font-normal text-[#525B65]">(opsional)</span>
+                    </label>
+                    <input
+                      id="auth-wa"
+                      type="tel"
+                      inputMode="tel"
+                      maxLength={32}
+                      value={waNumber}
+                      onChange={(e) => setWaNumber(e.target.value)}
+                      placeholder="Format 08... atau 628..."
+                      autoComplete="tel"
+                      className="num-tabular min-h-[48px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] px-3.5 text-sm text-[#111827] placeholder:text-[#525B65]/60 focus:border-[#0F766E]"
+                    />
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-[#525B65]">
+                      Pendaftaran otomatis menyiapkan profil toko dan 6 preset daftar harga standar laundry.
+                    </p>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               <button
                 type="submit"
@@ -494,7 +524,7 @@ function LoginFormContent() {
               <ShieldCheck className="h-4 w-4 shrink-0 text-[#0F766E]" />
               <span>Data kas dan foto nota terisolasi khusus untuk akun toko Anda.</span>
             </div>
-          </div>
+          </motion.div>
         </section>
       </div>
     </main>

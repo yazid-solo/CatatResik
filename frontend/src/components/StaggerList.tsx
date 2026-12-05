@@ -1,60 +1,58 @@
 "use client";
 
-import gsap from "gsap";
-import { useEffect, useRef, type ReactNode } from "react";
+import { LayoutGroup, motion } from "motion/react";
+import type { ReactNode } from "react";
+
+import { EASE_OUT_EXPO } from "@/lib/motion-presets";
 
 interface StaggerListProps {
-  /** Kunci pemicu saat daftar benar-benar berubah (misal ganti tab/filter). */
+  /** Kunci pemicu saat daftar berganti filter/tab agar animasi masuk mengalir ulang dengan halus. */
   animateKey: string;
   className?: string;
   children: ReactNode;
 }
 
+const LIST_VARIANTS = {
+  hidden: { opacity: 0.99 },
+  visible: {
+    opacity: 1,
+    transition: {
+      staggerChildren: 0.045,
+      delayChildren: 0.02,
+    },
+  },
+};
+
+export const STAGGER_CARD_VARIANTS = {
+  hidden: { opacity: 0, y: 14 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: {
+      duration: 0.34,
+      ease: EASE_OUT_EXPO,
+    },
+  },
+};
+
 /**
- * Container animasi masuk kartu dengan stagger ringan (`y: 14 -> 0`, `opacity: 0 -> 1`).
- * Memakai `clearProps: "transform"` setelah selesai agar tidak merusak `position: fixed`,
- * dibungkus `gsap.context().revert()`, dan menghormati `prefers-reduced-motion`.
+ * Container daftar kartu bertenaga `motion/react` (`LayoutGroup` + `staggerChildren`).
+ * - Memunculkan kartu masuk berurutan dengan akselerasi editorial (`EASE_OUT_EXPO`)
+ * - Memungkinkan kartu anak (`layout="position"`) bergeser halus saat item ditambah,
+ *   difilter, atau editor inline dibuka/ditutup
  */
 export function StaggerList({ animateKey, className = "", children }: StaggerListProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-
-    const prefersReducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    if (prefersReducedMotion) return;
-
-    const ctx = gsap.context(() => {
-      const items = Array.from(el.querySelectorAll<HTMLElement>(":scope > [data-stagger-card]")).slice(
-        0,
-        12,
-      );
-      if (!items.length) return;
-
-      gsap.fromTo(
-        items,
-        { y: 14, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.35,
-          stagger: 0.04,
-          ease: "power2.out",
-          clearProps: "transform,opacity",
-        },
-      );
-    }, containerRef);
-
-    return () => ctx.revert();
-  }, [animateKey]);
-
   return (
-    <div ref={containerRef} className={className}>
-      {children}
-    </div>
+    <LayoutGroup id={`stagger-${animateKey}`}>
+      <motion.div
+        key={animateKey}
+        variants={LIST_VARIANTS}
+        initial="hidden"
+        animate="visible"
+        className={className}
+      >
+        {children}
+      </motion.div>
+    </LayoutGroup>
   );
 }

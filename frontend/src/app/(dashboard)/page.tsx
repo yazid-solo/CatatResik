@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertCircle, Camera, Loader2, RefreshCw, Search, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
 
 import { useDashboard } from "@/components/DashboardProvider";
@@ -12,6 +13,7 @@ import { TransactionCard } from "@/components/TransactionCard";
 import { VoiceRecorderButton } from "@/components/VoiceRecorderButton";
 import { ApiError, listTransactions, type ListTransactionsParams } from "@/lib/api-client";
 import { todayWIBISO } from "@/lib/format";
+import { CONTENT_TRANSITION, SPRING_TAB } from "@/lib/motion-presets";
 import type { Transaction } from "@/lib/types";
 
 type FeedScope = "today" | "recent" | "with_proof";
@@ -190,32 +192,43 @@ export default function CatatPage() {
           </div>
 
           <div className="flex items-center gap-1.5">
-            <div className="inline-flex rounded-[10px] border border-[#E5E7E2] bg-[#FFFFFF] p-0.5">
-              <button
-                type="button"
-                onClick={() => setScope("today")}
-                className={`min-h-[36px] rounded-[8px] px-2.5 text-xs font-semibold ${scope === "today" ? "bg-[#F0FDFA] text-[#0F766E]" : "text-[#525B65]"
-                  }`}
-              >
-                Hari Ini
-              </button>
-              <button
-                type="button"
-                onClick={() => setScope("recent")}
-                className={`min-h-[36px] rounded-[8px] px-2.5 text-xs font-semibold ${scope === "recent" ? "bg-[#F0FDFA] text-[#0F766E]" : "text-[#525B65]"
-                  }`}
-              >
-                Semua
-              </button>
-              <button
-                type="button"
-                onClick={() => setScope("with_proof")}
-                className={`inline-flex min-h-[36px] items-center gap-1 rounded-[8px] px-2.5 text-xs font-semibold ${scope === "with_proof" ? "bg-[#F0FDFA] text-[#0F766E]" : "text-[#525B65]"
-                  }`}
-              >
-                <Camera className="h-3.5 w-3.5" />
-                <span>Bukti Foto</span>
-              </button>
+            <div
+              role="tablist"
+              aria-label="Filter riwayat catatan"
+              className="inline-flex rounded-[11px] border border-[#E5E7E2] bg-[#FFFFFF] p-0.5"
+            >
+              {(
+                [
+                  { id: "today", label: "Hari Ini", icon: false },
+                  { id: "recent", label: "Semua", icon: false },
+                  { id: "with_proof", label: "Bukti Foto", icon: true },
+                ] as const
+              ).map((opt) => {
+                const active = scope === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setScope(opt.id)}
+                    className={`relative inline-flex min-h-[36px] items-center gap-1 rounded-[8px] px-2.5 text-xs font-semibold transition-colors ${
+                      active ? "text-[#0F766E]" : "text-[#525B65] hover:text-[#111827]"
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="catat-scope-pill"
+                        transition={SPRING_TAB}
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-[8px] bg-[#F0FDFA] ring-1 ring-[#0F766E]/15"
+                      />
+                    )}
+                    {opt.icon && <Camera className="relative z-10 h-3.5 w-3.5" />}
+                    <span className="relative z-10">{opt.label}</span>
+                  </button>
+                );
+              })}
             </div>
 
             <button
@@ -340,57 +353,71 @@ export default function CatatPage() {
       >
         <div className="mx-auto max-w-2xl space-y-2">
           {/* Progres AI Transparan Mobile + Tombol Batal */}
-          {extracting && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="flex items-center justify-between gap-2 rounded-[10px] border border-[#0F766E]/25 bg-[#F0FDFA] px-3 py-2 text-xs font-semibold text-[#0F766E]"
-            >
-              <div className="flex min-w-0 items-center gap-2">
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-                <span className="truncate">{extracting.stepLabel}</span>
-              </div>
-              <button
-                type="button"
-                onClick={cancelExtraction}
-                className="shrink-0 rounded-[8px] px-2 py-1 text-[11px] font-bold text-[#525B65] hover:bg-[#0F766E]/10 hover:text-[#111827]"
+          <AnimatePresence initial={false}>
+            {extracting && (
+              <motion.div
+                key="mobile-extracting"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 8 }}
+                transition={CONTENT_TRANSITION}
+                role="status"
+                aria-live="polite"
+                className="flex items-center justify-between gap-2 rounded-[10px] border border-[#0F766E]/25 bg-[#F0FDFA] px-3 py-2 text-xs font-semibold text-[#0F766E]"
               >
-                Batal
-              </button>
-            </div>
-          )}
+                <div className="flex min-w-0 items-center gap-2">
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                  <span className="truncate">{extracting.stepLabel}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={cancelExtraction}
+                  className="shrink-0 rounded-[8px] px-2 py-1 text-[11px] font-bold text-[#525B65] hover:bg-[#0F766E]/10 hover:text-[#111827]"
+                >
+                  Batal
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* Error Capture Mobile + Fallback Catat Manual agar Foto Tidak Hilang */}
-          {captureError && (
-            <div
-              role="alert"
-              className="space-y-2 rounded-[10px] border border-[#FEE2E2] bg-[#FEE2E2]/80 px-3 py-2 text-xs text-[#B91C1C]"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <span className="leading-snug">
-                  {captureError}
-                  {extractCooldownSeconds > 0 ? ` (${extractCooldownSeconds} dtk)` : ""}
-                </span>
-                <button
-                  type="button"
-                  onClick={clearCaptureError}
-                  aria-label="Tutup pesan error"
-                  className="shrink-0 rounded p-0.5"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-              {hasFailedPhoto && (
-                <button
-                  type="button"
-                  onClick={openManualSheetWithFailedPhoto}
-                  className="press-feedback inline-flex min-h-[38px] w-full items-center justify-center rounded-[9px] bg-[#0F766E] px-3 text-xs font-bold text-[#FFFFFF] hover:bg-[#115E59]"
-                >
-                  Catat Manual + Simpan Foto Ini
-                </button>
-              )}
-            </div>
-          )}
+          <AnimatePresence initial={false}>
+            {captureError && (
+              <motion.div
+                key="mobile-capture-error"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 8 }}
+                transition={CONTENT_TRANSITION}
+                role="alert"
+                className="space-y-2 rounded-[10px] border border-[#FEE2E2] bg-[#FEE2E2]/80 px-3 py-2 text-xs text-[#B91C1C]"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="leading-snug">
+                    {captureError}
+                    {extractCooldownSeconds > 0 ? ` (${extractCooldownSeconds} dtk)` : ""}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={clearCaptureError}
+                    aria-label="Tutup pesan error"
+                    className="shrink-0 rounded p-0.5"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                {hasFailedPhoto && (
+                  <button
+                    type="button"
+                    onClick={openManualSheetWithFailedPhoto}
+                    className="press-feedback inline-flex min-h-[38px] w-full items-center justify-center rounded-[9px] bg-[#0F766E] px-3 text-xs font-bold text-[#FFFFFF] hover:bg-[#115E59]"
+                  >
+                    Catat Manual + Simpan Foto Ini
+                  </button>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* Bar tombol 56px: posisi DOM VoiceRecorderButton tetap stabil agar tidak unmount saat mulai merekam */}
           <div className="grid grid-cols-12 gap-2">

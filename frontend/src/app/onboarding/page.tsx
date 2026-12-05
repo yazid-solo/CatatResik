@@ -1,13 +1,16 @@
 "use client";
 
 import { AlertCircle, CheckCircle2, Loader2, LogOut, Store } from "lucide-react";
+import { motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { BrandMark } from "@/components/BrandMark";
+import { RevealSequence } from "@/components/RevealSequence";
 import { SplitWords } from "@/components/SplitWords";
 import { ApiError, getAuthMe, setupShop } from "@/lib/api-client";
 import { isSupabaseConfigured } from "@/lib/env";
+import { EASE_OUT_EXPO } from "@/lib/motion-presets";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 const GENERIC_PRESET_PREVIEW = [
@@ -126,7 +129,12 @@ export default function OnboardingPage() {
           </button>
         </header>
 
-        <div className="ledger-card p-5 sm:p-6">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: EASE_OUT_EXPO }}
+          className="ledger-card p-5 sm:p-6"
+        >
           <div className="inline-flex items-center gap-2 rounded-full bg-[#F0FDFA] px-3 py-1 text-xs font-semibold text-[#0F766E]">
             <Store className="h-3.5 w-3.5" />
             Setup Cepat 10 Detik
@@ -198,14 +206,16 @@ export default function OnboardingPage() {
               <p className="text-xs font-semibold text-[#111827]">
                 Preset daftar harga yang langsung disiapkan:
               </p>
-              <ul className="mt-2 grid grid-cols-1 gap-1.5 text-xs text-[#525B65] sm:grid-cols-2">
-                {GENERIC_PRESET_PREVIEW.map((item) => (
-                  <li key={item} className="flex items-center gap-1.5">
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0F766E]" />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
+              <RevealSequence immediate delay={0.14} stagger={0.05} yOffset={10}>
+                <ul className="mt-2 grid grid-cols-1 gap-1.5 text-xs text-[#525B65] sm:grid-cols-2">
+                  {GENERIC_PRESET_PREVIEW.map((item) => (
+                    <li key={item} data-reveal-item className="flex items-center gap-1.5">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0F766E]" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </RevealSequence>
             </div>
 
             <button
@@ -217,7 +227,7 @@ export default function OnboardingPage() {
               <span>Simpan &amp; Mulai Catat</span>
             </button>
           </form>
-        </div>
+        </motion.div>
       </div>
     </main>
   );

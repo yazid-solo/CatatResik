@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertCircle, RefreshCw, Search, X } from "lucide-react";
+import { motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useDashboard } from "@/components/DashboardProvider";
@@ -14,6 +15,7 @@ import {
   updateLaundryStatus,
 } from "@/lib/api-client";
 import { formatRupiah, transactionTitle } from "@/lib/format";
+import { SPRING_TAB } from "@/lib/motion-presets";
 import type { LaundryStatus, PaymentMethod, Transaction } from "@/lib/types";
 
 type TunggakanFilter = "unpaid" | "stale_unpicked" | "in_progress";
@@ -202,7 +204,7 @@ export default function TunggakanPage() {
         </button>
       </div>
 
-      {/* 3 Filter Pill Independen */}
+      {/* 3 Filter Pill Independen dengan transisi aktif geser halus (layoutId) */}
       <div
         role="tablist"
         aria-label="Filter status tunggakan dan cucian"
@@ -211,6 +213,16 @@ export default function TunggakanPage() {
         {FILTERS.map((filter) => {
           const active = activeFilter === filter.id;
           const isOverduePill = filter.id === "stale_unpicked";
+          const activePillSurface = isOverduePill
+            ? "border-[#B91C1C] bg-[#FEE2E2]"
+            : filter.id === "unpaid"
+              ? "border-[#B45309] bg-[#FEF3C7]"
+              : "border-[#0F766E] bg-[#0F766E]";
+          const activeTextClass = isOverduePill
+            ? "text-[#B91C1C]"
+            : filter.id === "unpaid"
+              ? "text-[#B45309]"
+              : "text-[#FFFFFF]";
           return (
             <button
               key={filter.id}
@@ -221,16 +233,21 @@ export default function TunggakanPage() {
                 setActionError(null);
                 setActiveFilter(filter.id);
               }}
-              className={`press-feedback min-h-[44px] rounded-full border px-4 text-xs font-bold transition-colors ${active
-                  ? isOverduePill
-                    ? "border-[#B91C1C] bg-[#FEE2E2] text-[#B91C1C]"
-                    : filter.id === "unpaid"
-                      ? "border-[#B45309] bg-[#FEF3C7] text-[#B45309]"
-                      : "border-[#0F766E] bg-[#0F766E] text-[#FFFFFF]"
+              className={`press-feedback relative min-h-[44px] rounded-full border px-4 text-xs font-bold transition-colors ${
+                active
+                  ? `border-transparent ${activeTextClass}`
                   : "border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65] hover:border-[#0F766E]/40 hover:text-[#111827]"
-                }`}
+              }`}
             >
-              {filter.label}
+              {active && (
+                <motion.span
+                  layoutId="tunggakan-filter-pill"
+                  transition={SPRING_TAB}
+                  aria-hidden="true"
+                  className={`absolute inset-0 rounded-full border ${activePillSurface}`}
+                />
+              )}
+              <span className="relative z-10">{filter.label}</span>
             </button>
           );
         })}

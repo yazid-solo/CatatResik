@@ -15,11 +15,12 @@ interface SplitWordsProps {
   /** Jika true, animasikan segera saat mount tanpa menunggu scroll (untuk judul di atas fold). */
   immediate?: boolean;
   delay?: number;
+  stagger?: number;
 }
 
 /**
- * Reveal teks per kata memakai `GSAP + ScrollTrigger` (`once: true`).
- * - Tiap kata dibungkus `inline-block` di dalam mask `overflow-hidden`
+ * Reveal teks per kata bergaya editorial memakai `GSAP + ScrollTrigger` (`once: true`).
+ * - Tiap kata dibungkus `inline-block` di dalam mask `overflow-hidden` (dengan ruang descender aman)
  * - Elemen induk membawa `aria-label` berisi kalimat utuh agar tetap ramah screen reader
  * - Dibungkus `gsap.context().revert()` agar kebal React Strict Mode & tidak macet di opacity 0
  * - Menghormati `prefers-reduced-motion: reduce`
@@ -30,6 +31,7 @@ export function SplitWords({
   className = "",
   immediate = false,
   delay = 0,
+  stagger = 0.045,
 }: SplitWordsProps) {
   const containerRef = useRef<HTMLElement | null>(null);
   const words = text.trim().split(/\s+/).filter(Boolean);
@@ -49,10 +51,11 @@ export function SplitWords({
       if (!targets.length) return;
 
       const vars: gsap.TweenVars = {
-        y: "0%",
+        yPercent: 0,
+        rotate: 0,
         opacity: 1,
-        duration: 0.48,
-        stagger: 0.04,
+        duration: 0.56,
+        stagger,
         delay,
         ease: "power3.out",
         clearProps: "transform,opacity",
@@ -61,7 +64,7 @@ export function SplitWords({
       if (!immediate) {
         vars.scrollTrigger = {
           trigger: el,
-          start: "top 98%",
+          start: "top 95%",
           once: true,
         };
       }
@@ -69,15 +72,17 @@ export function SplitWords({
       gsap.fromTo(
         targets,
         {
-          y: "100%",
+          yPercent: 112,
+          rotate: 1.2,
           opacity: 0,
+          transformOrigin: "0% 100%",
         },
         vars,
       );
     }, containerRef);
 
     return () => ctx.revert();
-  }, [text, immediate, delay, words.length]);
+  }, [text, immediate, delay, stagger, words.length]);
 
   return (
     <Tag
@@ -89,9 +94,9 @@ export function SplitWords({
         <span
           key={`${word}-${index}`}
           aria-hidden="true"
-          className="inline-block overflow-hidden align-bottom"
+          className="inline-block overflow-hidden py-[0.06em] -my-[0.06em] align-bottom"
         >
-          <span data-split-word className="inline-block">
+          <span data-split-word className="inline-block will-change-transform">
             {word}
           </span>
           {index < words.length - 1 ? "\u00A0" : ""}

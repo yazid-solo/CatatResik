@@ -10,9 +10,10 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
-import { StaggerList } from "@/components/StaggerList";
+import { STAGGER_CARD_VARIANTS, StaggerList } from "@/components/StaggerList";
 import {
   ApiError,
   createPrice,
@@ -27,6 +28,12 @@ import {
   parseRupiahInput,
   UNIT_LABEL,
 } from "@/lib/format";
+import {
+  OVERLAY_TRANSITION,
+  SPRING_LAYOUT,
+  SPRING_SHEET,
+  useFinePointer,
+} from "@/lib/motion-presets";
 import { MAX_ALIASES, MAX_IDR_AMOUNT, MAX_QUICK_PRICES } from "@/lib/security";
 import type {
   PricingType,
@@ -129,6 +136,7 @@ export function PriceCatalogManager({ onCatalogChanged }: PriceCatalogManagerPro
 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const finePointer = useFinePointer();
 
   const fetchPrices = useCallback(async () => {
     setLoading(true);
@@ -357,7 +365,7 @@ export function PriceCatalogManager({ onCatalogChanged }: PriceCatalogManagerPro
         </div>
       ) : (
         <StaggerList
-          animateKey={prices.map((p) => `${p.id}:${p.is_active}:${p.price_idr}:${p.min_price_idr}`).join(",")}
+          animateKey="price-catalog"
           className="space-y-2.5"
         >
           {prices.map((item) => {
@@ -365,8 +373,19 @@ export function PriceCatalogManager({ onCatalogChanged }: PriceCatalogManagerPro
             const isDraft = !item.is_active;
 
             return (
-              <article
+              <motion.article
                 key={item.id}
+                layout="position"
+                variants={STAGGER_CARD_VARIANTS}
+                whileHover={
+                  finePointer
+                    ? {
+                        y: -2.5,
+                        transition: { duration: 0.18, ease: [0.22, 1, 0.36, 1] },
+                      }
+                    : undefined
+                }
+                transition={{ layout: SPRING_LAYOUT }}
                 data-stagger-card
                 className={`ledger-card ledger-card-interactive p-3.5 sm:p-4 ${
                   isDraft ? "border-dashed bg-[#F7F8F6]/70" : ""
@@ -513,15 +532,21 @@ export function PriceCatalogManager({ onCatalogChanged }: PriceCatalogManagerPro
                     </button>
                   )}
                 </div>
-              </article>
+              </motion.article>
             );
           })}
         </StaggerList>
       )}
 
-      {/* Modal Tambah / Edit Layanan (data-lenis-prevent) */}
+      {/* Modal Tambah / Edit Layanan (data-lenis-prevent + AnimatePresence spring) */}
+      <AnimatePresence>
       {modalOpen && (
-        <div
+        <motion.div
+          key="price-editor-modal"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={OVERLAY_TRANSITION}
           className="fixed inset-0 z-50 flex items-end justify-center bg-[#111827]/55 p-0 sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
@@ -530,9 +555,13 @@ export function PriceCatalogManager({ onCatalogChanged }: PriceCatalogManagerPro
             if (!saving) setModalOpen(false);
           }}
         >
-          <div
+          <motion.div
+            initial={{ opacity: 0, y: 26, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 18, scale: 0.98 }}
+            transition={SPRING_SHEET}
             data-lenis-prevent
-            className="max-h-[92dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-[20px] border border-[#E5E7E2] bg-[#FFFFFF] p-4 pb-safe sm:rounded-[16px] sm:p-5"
+            className="max-h-[92dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-[20px] border border-[#E5E7E2] bg-[#FFFFFF] p-4 pb-safe shadow-2xl sm:rounded-[16px] sm:p-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E5E7E2] sm:hidden" />
@@ -749,9 +778,10 @@ export function PriceCatalogManager({ onCatalogChanged }: PriceCatalogManagerPro
                 <span>{editingItem ? "Simpan Perubahan" : "Simpan Layanan"}</span>
               </button>
             </form>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       )}
+      </AnimatePresence>
     </div>
   );
 }

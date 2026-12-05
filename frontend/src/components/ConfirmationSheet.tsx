@@ -11,6 +11,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -29,6 +30,7 @@ import {
   SOURCE_TYPE_LABEL,
 } from "@/lib/format";
 import type { CompressedImageResult } from "@/lib/media";
+import { OVERLAY_TRANSITION, SPRING_SHEET } from "@/lib/motion-presets";
 import {
   detectPromptInjectionSignal,
   hasInjectionWarning,
@@ -648,7 +650,11 @@ export function ConfirmationSheet({
   };
 
   return (
-    <div
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={OVERLAY_TRANSITION}
       className="fixed inset-0 z-50 flex items-end justify-center bg-[#111827]/55 p-0 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
@@ -657,8 +663,12 @@ export function ConfirmationSheet({
         if (!saving) onClose();
       }}
     >
-      <div
-        className="flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-[20px] border border-[#E5E7E2] bg-[#FFFFFF] sm:rounded-[16px]"
+      <motion.div
+        initial={{ opacity: 0, y: 26, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 20, scale: 0.98 }}
+        transition={SPRING_SHEET}
+        className="flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-[20px] border border-[#E5E7E2] bg-[#FFFFFF] shadow-2xl sm:rounded-[16px]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header tetap di atas */}
@@ -1511,7 +1521,7 @@ export function ConfirmationSheet({
             </button>
           </div>
         )}
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }

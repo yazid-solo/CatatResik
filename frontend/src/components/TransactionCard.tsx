@@ -14,10 +14,13 @@ import {
   Plus,
   ReceiptText,
 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useState, type FormEvent } from "react";
 
 import { ProofViewerModal } from "@/components/ProofViewerModal";
+import { STAGGER_CARD_VARIANTS } from "@/components/StaggerList";
 import { ApiError } from "@/lib/api-client";
+import { EXPAND_TRANSITION, SPRING_LAYOUT, useFinePointer } from "@/lib/motion-presets";
 import {
   daysSince,
   formatDaysAgo,
@@ -77,6 +80,7 @@ export function TransactionCard({
   const [editingWa, setEditingWa] = useState(false);
   const [waDraft, setWaDraft] = useState("");
   const [waError, setWaError] = useState<string | null>(null);
+  const finePointer = useFinePointer();
 
   const isExpense = transaction.type === "PENGELUARAN";
   const isUnpaid = transaction.payment_status === "BELUM_BAYAR";
@@ -169,7 +173,18 @@ export function TransactionCard({
 
   return (
     <>
-      <article
+      <motion.article
+        layout="position"
+        variants={STAGGER_CARD_VARIANTS}
+        whileHover={
+          finePointer
+            ? {
+                y: -2.5,
+                transition: { duration: 0.18, ease: [0.22, 1, 0.36, 1] },
+              }
+            : undefined
+        }
+        transition={{ layout: SPRING_LAYOUT }}
         data-stagger-card
         className={`ledger-card ledger-card-interactive p-3.5 sm:p-4 ${transaction.is_stale_unpicked ? "border-[#B91C1C]/35" : ""
           }`}
@@ -248,61 +263,68 @@ export function TransactionCard({
           </div>
         )}
 
-        {!isExpense && editingWa && onUpdateContact && (
-          <form
-            onSubmit={handleSaveWa}
-            className="mt-2 rounded-[10px] border border-[#0F766E]/30 bg-[#F7F8F6] p-2.5"
-          >
-            <label
-              htmlFor={`tx-wa-${transaction.id}`}
-              className="mb-1.5 block text-[11px] font-semibold text-[#111827]"
+        <AnimatePresence initial={false}>
+          {!isExpense && editingWa && onUpdateContact && (
+            <motion.form
+              key="wa-inline-editor"
+              initial={{ opacity: 0, height: 0, marginTop: 0 }}
+              animate={{ opacity: 1, height: "auto", marginTop: 8 }}
+              exit={{ opacity: 0, height: 0, marginTop: 0 }}
+              transition={EXPAND_TRANSITION}
+              onSubmit={handleSaveWa}
+              className="overflow-hidden rounded-[10px] border border-[#0F766E]/30 bg-[#F7F8F6] p-2.5"
             >
-              {formattedWa ? "Ubah Nomor WA Pelanggan" : "Tambah Nomor WA Pelanggan"}
-            </label>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <input
-                id={`tx-wa-${transaction.id}`}
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                maxLength={32}
-                value={waDraft}
-                disabled={busyAction !== null}
-                onChange={(e) => {
-                  setWaDraft(e.target.value);
-                  if (waError) setWaError(null);
-                }}
-                placeholder="Format 08... atau 628..."
-                className="num-tabular min-h-[40px] min-w-[160px] flex-1 rounded-[8px] border border-[#E5E7E2] bg-[#FFFFFF] px-2.5 text-xs text-[#111827] focus:border-[#0F766E] focus:outline-none disabled:opacity-60"
-              />
-              <button
-                type="submit"
-                disabled={busyAction !== null}
-                className="press-feedback inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1 rounded-[8px] bg-[#0F766E] px-3 text-xs font-bold text-[#FFFFFF] hover:bg-[#115E59] disabled:opacity-55"
+              <label
+                htmlFor={`tx-wa-${transaction.id}`}
+                className="mb-1.5 block text-[11px] font-semibold text-[#111827]"
               >
-                {busyAction === "contact" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                Simpan
-              </button>
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={cancelEditingWa}
-                className="press-feedback inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-[8px] border border-[#E5E7E2] bg-[#FFFFFF] px-2.5 text-xs font-semibold text-[#525B65] hover:text-[#111827] disabled:opacity-55"
-              >
-                Batal
-              </button>
-            </div>
-            {waError ? (
-              <p role="alert" className="mt-1.5 text-[11px] font-medium text-[#B91C1C]">
-                {waError}
-              </p>
-            ) : formattedWa ? (
-              <p className="mt-1.5 text-[11px] text-[#525B65]">
-                Kosongkan lalu klik Simpan jika ingin menghapus nomor WA.
-              </p>
-            ) : null}
-          </form>
-        )}
+                {formattedWa ? "Ubah Nomor WA Pelanggan" : "Tambah Nomor WA Pelanggan"}
+              </label>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <input
+                  id={`tx-wa-${transaction.id}`}
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  maxLength={32}
+                  value={waDraft}
+                  disabled={busyAction !== null}
+                  onChange={(e) => {
+                    setWaDraft(e.target.value);
+                    if (waError) setWaError(null);
+                  }}
+                  placeholder="Format 08... atau 628..."
+                  className="num-tabular min-h-[40px] min-w-[160px] flex-1 rounded-[8px] border border-[#E5E7E2] bg-[#FFFFFF] px-2.5 text-xs text-[#111827] focus:border-[#0F766E] focus:outline-none disabled:opacity-60"
+                />
+                <button
+                  type="submit"
+                  disabled={busyAction !== null}
+                  className="press-feedback inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1 rounded-[8px] bg-[#0F766E] px-3 text-xs font-bold text-[#FFFFFF] hover:bg-[#115E59] disabled:opacity-55"
+                >
+                  {busyAction === "contact" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  Simpan
+                </button>
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={cancelEditingWa}
+                  className="press-feedback inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-[8px] border border-[#E5E7E2] bg-[#FFFFFF] px-2.5 text-xs font-semibold text-[#525B65] hover:text-[#111827] disabled:opacity-55"
+                >
+                  Batal
+                </button>
+              </div>
+              {waError ? (
+                <p role="alert" className="mt-1.5 text-[11px] font-medium text-[#B91C1C]">
+                  {waError}
+                </p>
+              ) : formattedWa ? (
+                <p className="mt-1.5 text-[11px] text-[#525B65]">
+                  Kosongkan lalu klik Simpan jika ingin menghapus nomor WA.
+                </p>
+              ) : null}
+            </motion.form>
+          )}
+        </AnimatePresence>
 
         {/* Baris 2: Badge status finansial, status cucian & umur */}
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
@@ -499,42 +521,54 @@ export function TransactionCard({
             </div>
 
             {/* Pemilih metode bayar 1-tap saat klik Tandai Lunas */}
-            {showPayPicker && isUnpaid && onPay && (
-              <div className="rounded-[12px] border border-[#E5E7E2] bg-[#F7F8F6] p-2.5">
-                <p className="mb-2 text-[11px] font-semibold text-[#525B65]">
-                  Pelanggan membayar lewat:
-                </p>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {PAY_METHODS.map((method) => (
-                    <button
-                      key={method}
-                      type="button"
-                      disabled={busyAction !== null}
-                      onClick={() => handlePaySelect(method)}
-                      className="press-feedback min-h-[44px] rounded-[10px] border border-[#E5E7E2] bg-[#FFFFFF] text-xs font-bold text-[#111827] hover:border-[#0F766E] hover:text-[#0F766E] disabled:opacity-50"
-                    >
-                      {PAYMENT_METHOD_LABEL[method]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+            <AnimatePresence initial={false}>
+              {showPayPicker && isUnpaid && onPay && (
+                <motion.div
+                  key="pay-picker"
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={EXPAND_TRANSITION}
+                  className="overflow-hidden rounded-[12px] border border-[#E5E7E2] bg-[#F7F8F6] p-2.5"
+                >
+                  <p className="mb-2 text-[11px] font-semibold text-[#525B65]">
+                    Pelanggan membayar lewat:
+                  </p>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {PAY_METHODS.map((method) => (
+                      <button
+                        key={method}
+                        type="button"
+                        disabled={busyAction !== null}
+                        onClick={() => handlePaySelect(method)}
+                        className="press-feedback min-h-[44px] rounded-[10px] border border-[#E5E7E2] bg-[#FFFFFF] text-xs font-bold text-[#111827] hover:border-[#0F766E] hover:text-[#0F766E] disabled:opacity-50"
+                      >
+                        {PAYMENT_METHOD_LABEL[method]}
+                      </button>
+                    ))}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         )}
-      </article>
+      </motion.article>
 
-      {proofKind && (
-        <ProofViewerModal
-          open
-          transaction={transaction}
-          initialKind={proofKind}
-          attachingProof={attachingProof}
-          onReplaceProof={
-            onAttachProof ? (kind) => onAttachProof(transaction, kind) : undefined
-          }
-          onClose={() => setProofKind(null)}
-        />
-      )}
+      <AnimatePresence>
+        {proofKind && (
+          <ProofViewerModal
+            key={`proof-${transaction.id}`}
+            open
+            transaction={transaction}
+            initialKind={proofKind}
+            attachingProof={attachingProof}
+            onReplaceProof={
+              onAttachProof ? (kind) => onAttachProof(transaction, kind) : undefined
+            }
+            onClose={() => setProofKind(null)}
+          />
+        )}
+      </AnimatePresence>
     </>
   );
 }

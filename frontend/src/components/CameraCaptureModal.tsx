@@ -11,6 +11,7 @@ import {
   SwitchCamera,
   X,
 } from "lucide-react";
+import { motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 
 import { formatFileSize } from "@/lib/format";
@@ -19,6 +20,7 @@ import {
   compressVideoFrameForUpload,
   type CompressedImageResult,
 } from "@/lib/media";
+import { OVERLAY_TRANSITION, SPRING_SHEET } from "@/lib/motion-presets";
 
 interface CameraCaptureModalProps {
   open: boolean;
@@ -390,7 +392,11 @@ export function CameraCaptureModal({
   const canSwitchCamera = videoDevices.length > 1;
 
   return (
-    <div
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={OVERLAY_TRANSITION}
       className="fixed inset-0 z-50 flex items-end justify-center bg-[#111827]/70 p-0 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
@@ -399,9 +405,13 @@ export function CameraCaptureModal({
         if (!capturing) onClose();
       }}
     >
-      <div
+      <motion.div
+        initial={{ opacity: 0, y: 26, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 18, scale: 0.98 }}
+        transition={SPRING_SHEET}
         data-lenis-prevent
-        className="flex max-h-[94dvh] w-full max-w-lg flex-col overflow-y-auto overscroll-contain rounded-t-[20px] border border-[#E5E7E2] bg-[#FFFFFF] sm:rounded-[16px]"
+        className="flex max-h-[94dvh] w-full max-w-lg flex-col overflow-y-auto overscroll-contain rounded-t-[20px] border border-[#E5E7E2] bg-[#FFFFFF] shadow-2xl sm:rounded-[16px]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header Modal Kamera */}
@@ -583,7 +593,7 @@ export function CameraCaptureModal({
             </div>
           )}
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }

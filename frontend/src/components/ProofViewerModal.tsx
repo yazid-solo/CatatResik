@@ -11,10 +11,12 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { motion } from "motion/react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { ApiError, getProofSignedUrl, isSafeSignedUrl } from "@/lib/api-client";
 import { transactionTitle } from "@/lib/format";
+import { CONTENT_TRANSITION, OVERLAY_TRANSITION, SPRING_SHEET, SPRING_TAB } from "@/lib/motion-presets";
 import type { ProofKind, Transaction } from "@/lib/types";
 
 interface ProofViewerModalProps {
@@ -46,6 +48,7 @@ export function ProofViewerModal({
   const [error, setError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const wasAttachingRef = useRef(false);
+  const tabGroupId = useId();
 
   const isExpense = transaction.type === "PENGELUARAN";
   const receiptLabel = isExpense ? "Foto Struk" : "Foto Nota";
@@ -120,16 +123,24 @@ export function ProofViewerModal({
   const customerLabel = transactionTitle(transaction);
 
   return (
-    <div
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={OVERLAY_TRANSITION}
       className="fixed inset-0 z-40 flex items-end justify-center bg-[#111827]/55 p-0 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={`${title} ${transaction.receipt_code}`}
       onClick={onClose}
     >
-      <div
+      <motion.div
+        initial={{ opacity: 0, y: 24, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 18, scale: 0.98 }}
+        transition={SPRING_SHEET}
         data-lenis-prevent
-        className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-[20px] border border-[#E5E7E2] bg-[#FFFFFF] p-4 pb-safe sm:rounded-[16px] sm:p-5"
+        className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-[20px] border border-[#E5E7E2] bg-[#FFFFFF] p-4 pb-safe shadow-2xl sm:rounded-[16px] sm:p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E5E7E2] sm:hidden" />
@@ -151,7 +162,7 @@ export function ProofViewerModal({
           </button>
         </div>
 
-        {/* Switch 2 Arsip Bukti Terpisah: Foto Nota/Struk vs Bukti Bayar */}
+        {/* Switch 2 Arsip Bukti Terpisah: Foto Nota/Struk vs Bukti Bayar (layoutId geser halus) */}
         <div
           role="tablist"
           aria-label="Pilih jenis bukti foto"
@@ -162,16 +173,24 @@ export function ProofViewerModal({
             role="tab"
             aria-selected={activeKind === "receipt"}
             onClick={() => setActiveKind("receipt")}
-            className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-[9px] px-2 text-xs font-semibold transition-colors ${
+            className={`relative flex min-h-[40px] items-center justify-center gap-1.5 rounded-[9px] px-2 text-xs font-semibold transition-colors ${
               activeKind === "receipt"
-                ? "bg-[#FFFFFF] text-[#0F766E] shadow-xs"
+                ? "text-[#0F766E]"
                 : "text-[#525B65] hover:text-[#111827]"
             }`}
           >
-            <ReceiptText className="h-3.5 w-3.5 shrink-0" />
-            <span>{receiptLabel}</span>
+            {activeKind === "receipt" && (
+              <motion.span
+                layoutId={`proof-tab-${tabGroupId}`}
+                transition={SPRING_TAB}
+                aria-hidden="true"
+                className="absolute inset-0 rounded-[9px] bg-[#FFFFFF] shadow-xs"
+              />
+            )}
+            <ReceiptText className="relative z-10 h-3.5 w-3.5 shrink-0" />
+            <span className="relative z-10">{receiptLabel}</span>
             {transaction.receipt_image_path && (
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#15803D]" />
+              <CheckCircle2 className="relative z-10 h-3.5 w-3.5 shrink-0 text-[#15803D]" />
             )}
           </button>
           <button
@@ -179,16 +198,24 @@ export function ProofViewerModal({
             role="tab"
             aria-selected={activeKind === "payment"}
             onClick={() => setActiveKind("payment")}
-            className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-[9px] px-2 text-xs font-semibold transition-colors ${
+            className={`relative flex min-h-[40px] items-center justify-center gap-1.5 rounded-[9px] px-2 text-xs font-semibold transition-colors ${
               activeKind === "payment"
-                ? "bg-[#FFFFFF] text-[#0F766E] shadow-xs"
+                ? "text-[#0F766E]"
                 : "text-[#525B65] hover:text-[#111827]"
             }`}
           >
-            <ImageIcon className="h-3.5 w-3.5 shrink-0" />
-            <span>Bukti Bayar</span>
+            {activeKind === "payment" && (
+              <motion.span
+                layoutId={`proof-tab-${tabGroupId}`}
+                transition={SPRING_TAB}
+                aria-hidden="true"
+                className="absolute inset-0 rounded-[9px] bg-[#FFFFFF] shadow-xs"
+              />
+            )}
+            <ImageIcon className="relative z-10 h-3.5 w-3.5 shrink-0" />
+            <span className="relative z-10">Bukti Bayar</span>
             {transaction.payment_proof_path && (
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#15803D]" />
+              <CheckCircle2 className="relative z-10 h-3.5 w-3.5 shrink-0 text-[#15803D]" />
             )}
           </button>
         </div>
@@ -253,7 +280,13 @@ export function ProofViewerModal({
               </button>
             </div>
           ) : signedUrl ? (
-            <div className="space-y-3">
+            <motion.div
+              key={signedUrl}
+              initial={{ opacity: 0, scale: 0.985 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={CONTENT_TRANSITION}
+              className="space-y-3"
+            >
               <div className="overflow-hidden rounded-[12px] border border-[#E5E7E2] bg-[#111827]/95">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -292,10 +325,10 @@ export function ProofViewerModal({
                   </button>
                 )}
               </div>
-            </div>
+            </motion.div>
           ) : null}
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
