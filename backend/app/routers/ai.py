@@ -1,0 +1,232 @@
+"""Multimodal AI extraction endpoint (Audio & Photo) with deterministic pricing & QRIS matching."""
+
+from __future__ import annotations
+
+import mimetypes
+from typing import Literal
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+
+from app.core.auth import ShopContext, get_current_shop
+from app.core.config import Settings, get_settings
+from app.core.rate_limit import enforce_ai_rate_limit
+from app.core.utils import (
+    ALLOWED_AUDIO_MIME_TYPES,
+    ALLOWED_IMAGE_MIME_TYPES,
+    MAX_UPLOAD_BYTES,
+    normalize_mime_type,
+    sanitize_wa_number,
+    verify_media_magic_bytes,
+)
+from app.schemas.ai import AIExtractResponse, QrisMatchResult
+from app.schemas.transactions import SourceType
+from app.services.gemini_service import (
+    detect_prompt_injection_signal,
+    extract_multimodal_with_gemini,
+)
+from app.services.pricing_engine import calculate_extraction_pricing
+from app.services.qris_matcher import lookup_customer_wa_from_history, match_qris_payment
+
+router = APIRouter(prefix="/api/v1/ai", tags=["AI Extraction"])
+
+_SUPPORTED_EXTRACT_MIMES = ALLOWED_AUDIO_MIME_TYPES | ALLOWED_IMAGE_MIME_TYPES
+
+
+def _detect_upload_mime(file: UploadFile) -> str:
+    mime = normalize_mime_type(file.content_type)
+    if mime in _SUPPORTED_EXTRACT_MIMES:
+        return mime
+
+    if file.filename:
+        guessed, _ = mimetypes.guess_type(file.filename)
+        guessed_norm = normalize_mime_type(guessed)
+        if guessed_norm in _SUPPORTED_EXTRACT_MIMES:
+            return guessed_norm
+        lower_name = file.filename.lower()
+        if lower_name.endswith(".webm"):
+            return "audio/webm"
+        if lower_name.endswith(".m4a") or lower_name.endswith(".mp4"):
+            return "audio/mp4"
+        if lower_name.endswith(".webp"):
+            return "image/webp"
+
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail=(
+            f"Format file '{file.content_type or 'tidak diketahui'}' tidak didukung. "
+            "Gunakan rekaman suara (webm/mp4/m4a/mp3/wav/ogg) atau foto (JPEG/PNG/WebP)."
+        ),
+    )
+
+
+def _resolve_source_type(is_audio: bool, doc_type: str) -> SourceType:
+    if is_audio:
+        return "SUARA"
+    if doc_type == "PENGELUARAN":
+        return "FOTO_STRUK"
+    if doc_type == "BUKTI_BAYAR":
+        return "BUKTI_QRIS"
+    return "FOTO_NOTA"
+
+
+@router.post(
+    "/extract",
+    response_model=AIExtractResponse,
+    summary="Ekstrak suara atau foto nota/struk/QRIS dengan Gemini 4 + Deterministic Pricing Engine",
+)
+async def extract_from_media(
+    file: UploadFile = File(..., description="File rekaman suara atau foto nota/struk/QRIS (maks 4 MB)"),
+    hint_text: str | None = Form(default=None, max_length=300),
+    shop_ctx: ShopContext = Depends(get_current_shop),
+    settings: Settings = Depends(get_settings),
+) -> AIExtractResponse:
+    """Run multimodal AI extraction followed by deterministic Python pricing and QRIS matching."""
+    enforce_ai_rate_limit(shop_ctx.auth.user_id)
+
+    mime_type = _detect_upload_mime(file)
+    is_audio = mime_type in ALLOWED_AUDIO_MIME_TYPES
+    is_image = mime_type in ALLOWED_IMAGE_MIME_TYPES
+
+    raw_bytes = await file.read(MAX_UPLOAD_BYTES + 1)
+    if not raw_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="File yang diunggah kosong.",
+        )
+    if len(raw_bytes) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Ukuran file melebihi batas maksimal 4 MB. Kompres foto atau persingkat rekaman suara.",
+        )
+    if not verify_media_magic_bytes(raw_bytes, mime_type):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Isi file tidak cocok dengan format audio/gambar yang valid (ditolak demi keamanan).",
+        )
+
+    # 1. Load shop's active service catalog under RLS
+    try:
+        prices_res = (
+            shop_ctx.db.table("service_prices")
+            .select(
+                "id, name, category, unit, pricing_type, price_idr, "
+                "min_price_idr, max_price_idr, quick_prices, aliases, is_active"
+            )
+            .eq("shop_id", shop_ctx.shop_id)
+            .eq("is_active", True)
+            .execute()
+        )
+        active_catalog = prices_res.data or []
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Gagal memuat katalog harga aktif toko.",
+        ) from exc
+
+    # 2. For image inputs, also load up to 20 latest BELUM_BAYAR bills for Smart QRIS Auto-Matcher
+    unpaid_transactions: list[dict] = []
+    if is_image:
+        try:
+            unpaid_res = (
+                shop_ctx.db.table("transactions")
+                .select("id, receipt_code, customer_name, customer_wa, total_idr, created_at")
+                .eq("shop_id", shop_ctx.shop_id)
+                .eq("type", "PEMASUKAN")
+                .eq("payment_status", "BELUM_BAYAR")
+                .order("created_at", desc=True)
+                .limit(20)
+                .execute()
+            )
+            unpaid_transactions = unpaid_res.data or []
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Gagal memuat daftar tagihan belum bayar untuk pencocokan QRIS.",
+            ) from exc
+
+    # 3. Invoke Gemini Interactions API (store=False, thinking_level='low', automatic fallback)
+    gemini_result = extract_multimodal_with_gemini(
+        file_bytes=raw_bytes,
+        mime_type=mime_type,
+        shop_name=shop_ctx.shop_name,
+        catalog=active_catalog,
+        unpaid_transactions=unpaid_transactions,
+        hint_text=hint_text,
+        settings=settings,
+    )
+    extracted = gemini_result.output
+
+    # 4. Run 100% deterministic Python pricing engine (AI NEVER calculates final totals)
+    pricing = calculate_extraction_pricing(extracted, active_catalog)
+
+    # 5. Smart QRIS Auto-Matcher for payment proofs (anti double revenue)
+    qris_match: QrisMatchResult | None = None
+    if extracted.doc_type == "BUKTI_BAYAR":
+        qris_match = match_qris_payment(
+            amount_idr=extracted.written_total_idr,
+            sender_name=extracted.customer_name,
+            unpaid_transactions=unpaid_transactions,
+            ai_suggested_tx_id=extracted.matched_unpaid_transaction_id,
+            ai_confidence=extracted.match_confidence,
+            payment_method=extracted.payment_method or "QRIS",
+        )
+
+    # 6. Resolve customer WhatsApp number (extracted from note OR history lookup)
+    customer_wa: str | None = None
+    customer_wa_source: Literal["extracted", "history_lookup", "none"] = "none"
+
+    if extracted.customer_wa:
+        try:
+            sanitized = sanitize_wa_number(extracted.customer_wa)
+            if sanitized:
+                customer_wa = sanitized
+                customer_wa_source = "extracted"
+        except ValueError:
+            customer_wa = None
+
+    if customer_wa is None and extracted.doc_type == "ORDER_LAUNDRY" and extracted.customer_name:
+        looked_up = lookup_customer_wa_from_history(
+            shop_ctx.db, shop_ctx.shop_id, extracted.customer_name
+        )
+        if looked_up:
+            customer_wa = looked_up
+            customer_wa_source = "history_lookup"
+    elif (
+        customer_wa is None
+        and qris_match is not None
+        and qris_match.best_match is not None
+        and qris_match.best_match.customer_wa
+    ):
+        customer_wa = qris_match.best_match.customer_wa
+        customer_wa_source = "history_lookup"
+
+    source_type = _resolve_source_type(is_audio=is_audio, doc_type=extracted.doc_type)
+
+    warnings = list(pricing.warnings)
+    if detect_prompt_injection_signal(
+        hint_text,
+        extracted.transcript_or_summary,
+        extracted.customer_name,
+    ):
+        injection_warn = (
+            "Terdeteksi pola teks instruksi mencurigakan pada input; "
+            "periksa ulang seluruh rincian dan nominal sebelum menyimpan."
+        )
+        if injection_warn not in warnings:
+            warnings.insert(0, injection_warn)
+
+    return AIExtractResponse(
+        doc_type=extracted.doc_type,
+        source_type=source_type,
+        transcript_or_summary=extracted.transcript_or_summary.strip(),
+        customer_name=extracted.customer_name.strip() if extracted.customer_name else None,
+        customer_wa=customer_wa,
+        customer_wa_source=customer_wa_source,
+        pricing=pricing,
+        qris_match=qris_match,
+        warnings=warnings,
+        model_used=gemini_result.model_used,
+        latency_ms=gemini_result.latency_ms,
+        raw_ai_json=gemini_result.raw_json,
+    )
+
