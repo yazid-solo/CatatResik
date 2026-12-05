@@ -1,0 +1,203 @@
+"use client";
+
+import { ArrowRight, Banknote, CreditCard, Wallet } from "lucide-react";
+import Link from "next/link";
+
+import { SplitWords } from "@/components/SplitWords";
+import { formatIsoDateLabel, formatIsoDayLabel, formatRupiah } from "@/lib/format";
+import type { ReportSummary } from "@/lib/types";
+
+interface DailyCloseCardProps {
+  summary: ReportSummary;
+  shopName: string;
+}
+
+/**
+ * Kartu Rekonsiliasi Tutup Kas bergaya struk rapi (`border-dashed`).
+ * Memisahkan tegas:
+ * - Saldo Laci Tunai (`Masuk Tunai - Keluar Tunai`)
+ * - Masuk / Keluar QRIS & Transfer
+ * - Total Pengeluaran Bahan
+ * - Laba Bersih Kas & Snapshot Total Piutang Aktif
+ */
+export function DailyCloseCard({ summary, shopName }: DailyCloseCardProps) {
+  const periodTitle =
+    summary.period === "daily"
+      ? `Tutup Kas · ${formatIsoDateLabel(summary.end_date)}`
+      : `Tutup Kas 7 Hari · ${formatIsoDateLabel(summary.start_date)} – ${formatIsoDateLabel(summary.end_date)}`;
+
+  return (
+    <section
+      aria-label="Rekonsiliasi Tutup Kas"
+      className="ledger-card overflow-hidden"
+    >
+      {/* Kepala struk */}
+      <div className="border-b border-dashed border-[#E5E7E2] bg-[#FFFFFF] px-4 py-4 sm:px-5">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-[#0F766E]">
+          {shopName}
+        </p>
+        <SplitWords
+          as="h2"
+          text={periodTitle}
+          className="mt-0.5 text-base font-bold text-[#111827]"
+        />
+        <p className="mt-0.5 text-[11px] text-[#525B65]">
+          Berbasis kas lunas (waktu WIB · {summary.timezone})
+        </p>
+      </div>
+
+      {/* Blok Utama 1: Saldo Laci Tunai (uang fisik di meja kasir) */}
+      <div className="border-b border-dashed border-[#E5E7E2] bg-[#F0FDFA]/70 px-4 py-4 sm:px-5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Banknote className="h-4 w-4 text-[#0F766E]" />
+            <span className="text-xs font-bold uppercase tracking-wide text-[#0F766E]">
+              Saldo Laci Tunai
+            </span>
+          </div>
+          <span
+            className={`num-tabular text-xl font-bold ${
+              summary.saldo_laci_tunai < 0 ? "text-[#BE123C]" : "text-[#0F766E]"
+            }`}
+          >
+            {formatRupiah(summary.saldo_laci_tunai)}
+          </span>
+        </div>
+
+        <div className="mt-2.5 space-y-1.5 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[#525B65]">Masuk Tunai (lunas)</span>
+            <span className="num-tabular font-semibold text-[#15803D]">
+              +{formatRupiah(summary.masuk_tunai)}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[#525B65]">Keluar Tunai (ambil dari laci)</span>
+            <span className="num-tabular font-semibold text-[#BE123C]">
+              -{formatRupiah(summary.keluar_tunai)}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Blok 2: Mutasi QRIS & Transfer (Non-Tunai) */}
+      <div className="border-b border-dashed border-[#E5E7E2] px-4 py-4 sm:px-5">
+        <div className="flex items-center gap-2">
+          <CreditCard className="h-4 w-4 text-[#525B65]" />
+          <span className="text-xs font-bold uppercase tracking-wide text-[#525B65]">
+            QRIS &amp; Transfer (Rekening)
+          </span>
+        </div>
+
+        <div className="mt-2.5 space-y-1.5 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[#525B65]">Masuk QRIS / Transfer</span>
+            <span className="num-tabular font-semibold text-[#15803D]">
+              +{formatRupiah(summary.masuk_non_tunai)}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[#525B65]">Keluar QRIS / Transfer</span>
+            <span className="num-tabular font-semibold text-[#BE123C]">
+              -{formatRupiah(summary.keluar_non_tunai)}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Blok 3: Ringkasan Total & Laba Bersih Kas */}
+      <div className="border-b border-dashed border-[#E5E7E2] px-4 py-4 sm:px-5">
+        <div className="space-y-1.5 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[#525B65]">Total Pemasukan Lunas</span>
+            <span className="num-tabular font-semibold text-[#111827]">
+              {formatRupiah(summary.total_pemasukan_lunas)}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[#525B65]">Total Pengeluaran Bahan</span>
+            <span className="num-tabular font-semibold text-[#BE123C]">
+              -{formatRupiah(summary.total_pengeluaran)}
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-3 flex items-baseline justify-between border-t border-[#E5E7E2] pt-3">
+          <div className="flex items-center gap-2">
+            <Wallet className="h-4 w-4 text-[#111827]" />
+            <span className="text-sm font-bold text-[#111827]">Laba Bersih Kas</span>
+          </div>
+          <span
+            className={`num-tabular text-xl font-bold ${
+              summary.laba_bersih_kas < 0 ? "text-[#BE123C]" : "text-[#111827]"
+            }`}
+          >
+            {formatRupiah(summary.laba_bersih_kas)}
+          </span>
+        </div>
+      </div>
+
+      {/* Blok 4: Total Piutang Aktif (lintas hari) */}
+      <Link
+        href="/tunggakan"
+        className="press-feedback flex min-h-[54px] items-center justify-between gap-3 bg-[#FEF3C7]/45 px-4 py-3 text-xs transition-colors hover:bg-[#FEF3C7]/75 sm:px-5"
+      >
+        <div>
+          <p className="font-bold text-[#B45309]">
+            Piutang Aktif ({summary.unpaid_count} tagihan belum bayar)
+          </p>
+          <p className="text-[11px] text-[#525B65]">
+            Belum masuk kas sampai pelanggan melunasi
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span className="num-tabular text-sm font-bold text-[#B45309]">
+            {formatRupiah(summary.total_piutang_aktif)}
+          </span>
+          <ArrowRight className="h-4 w-4 text-[#B45309]" />
+        </div>
+      </Link>
+
+      {/* Rincian harian khusus periode 7 Hari (vertikal, bebas scroll tabel horizontal) */}
+      {summary.period === "weekly" && summary.daily_breakdown.length > 0 && (
+        <div className="border-t border-[#E5E7E2] bg-[#F7F8F6]/60 px-4 py-3.5 sm:px-5">
+          <p className="mb-2.5 text-[11px] font-bold uppercase tracking-wider text-[#525B65]">
+            Rincian per Hari (7 Hari Terakhir)
+          </p>
+          <div className="space-y-2">
+            {summary.daily_breakdown.map((day) => {
+              const totalIn = day.masuk_tunai + day.masuk_non_tunai;
+              return (
+                <div
+                  key={day.cash_date}
+                  className="flex items-center justify-between gap-2 rounded-[10px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 py-2 text-xs"
+                >
+                  <div>
+                    <p className="font-semibold text-[#111827]">
+                      {formatIsoDayLabel(day.cash_date)}
+                    </p>
+                    <p className="num-tabular text-[11px] text-[#525B65]">
+                      Masuk {formatRupiah(totalIn)} · Keluar {formatRupiah(day.total_pengeluaran)}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p
+                      className={`num-tabular font-bold ${
+                        day.laba_bersih_kas < 0 ? "text-[#BE123C]" : "text-[#111827]"
+                      }`}
+                    >
+                      {formatRupiah(day.laba_bersih_kas)}
+                    </p>
+                    <p className="num-tabular text-[10px] text-[#525B65]">
+                      Laci {formatRupiah(day.saldo_laci_tunai)}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
