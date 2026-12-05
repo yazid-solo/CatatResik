@@ -11,6 +11,8 @@ interface RevealSequenceProps {
   className?: string;
   /** Jika true, jalankan segera saat mount tanpa menunggu scroll (untuk elemen di atas fold). */
   immediate?: boolean;
+  /** Jika false, elemen tetap menjaga ruang layout (opacity 0) hingga siap diungkapkan. */
+  active?: boolean;
   /** Jarak geser masuk vertikal awal (px). */
   yOffset?: number;
   /** Jeda antar elemen masuk (detik). */
@@ -31,6 +33,7 @@ export function RevealSequence({
   children,
   className = "",
   immediate = false,
+  active = true,
   yOffset = 18,
   stagger = 0.065,
   delay = 0.04,
@@ -51,6 +54,11 @@ export function RevealSequence({
     const ctx = gsap.context(() => {
       const targets = el.querySelectorAll<HTMLElement>(itemSelector);
       if (!targets.length) return;
+
+      if (!active) {
+        gsap.set(targets, { opacity: 0, y: yOffset });
+        return;
+      }
 
       const toVars: gsap.TweenVars = {
         y: 0,
@@ -81,7 +89,7 @@ export function RevealSequence({
     }, containerRef);
 
     return () => ctx.revert();
-  }, [immediate, yOffset, stagger, delay, itemSelector]);
+  }, [immediate, active, yOffset, stagger, delay, itemSelector]);
 
   return (
     <div ref={containerRef} className={className}>
