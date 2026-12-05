@@ -26,7 +26,8 @@ export default function CatatPage() {
     captureError,
     clearCaptureError,
     handleAudioRecorded,
-    handlePhotoSelected,
+    openCameraModal,
+    cancelExtraction,
     setCaptureErrorMessage,
     openWhatsAppModal,
   } = useDashboard();
@@ -175,15 +176,24 @@ export default function CatatPage() {
         style={{ bottom: "calc(64px + env(safe-area-inset-bottom, 0px))" }}
       >
         <div className="mx-auto max-w-2xl space-y-2">
-          {/* Progres AI Transparan Mobile */}
+          {/* Progres AI Transparan Mobile + Tombol Batal */}
           {extracting && (
             <div
               role="status"
               aria-live="polite"
-              className="flex items-center gap-2 rounded-[10px] border border-[#0F766E]/25 bg-[#F0FDFA] px-3 py-2 text-xs font-semibold text-[#0F766E]"
+              className="flex items-center justify-between gap-2 rounded-[10px] border border-[#0F766E]/25 bg-[#F0FDFA] px-3 py-2 text-xs font-semibold text-[#0F766E]"
             >
-              <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-              <span className="truncate">{extracting.stepLabel}</span>
+              <div className="flex min-w-0 items-center gap-2">
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                <span className="truncate">{extracting.stepLabel}</span>
+              </div>
+              <button
+                type="button"
+                onClick={cancelExtraction}
+                className="shrink-0 rounded-[8px] px-2 py-1 text-[11px] font-bold text-[#525B65] hover:bg-[#0F766E]/10 hover:text-[#111827]"
+              >
+                Batal
+              </button>
             </div>
           )}
 
@@ -223,8 +233,7 @@ export default function CatatPage() {
                 <PhotoCaptureButton
                   disabled={captureDisabled}
                   label="Foto Nota"
-                  onPhotoReady={handlePhotoSelected}
-                  onError={setCaptureErrorMessage}
+                  onOpenCamera={openCameraModal}
                 />
               </div>
             )}

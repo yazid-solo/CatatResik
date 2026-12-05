@@ -3,7 +3,8 @@
 /**
  * Utilitas media client-side:
  * - Deteksi codec MediaRecorder lintas Android (`audio/webm`) & iOS (`audio/mp4`)
- * - Kompresi foto via HTML `<canvas>` ke lebar maks `1280px` & ukuran `< 500 KB`
+ * - Kompresi foto dari live kamera (`<video>`) maupun berkas gambar via HTML `<canvas>`
+ *   ke lebar maks `1280px` & ukuran `< 500 KB`
  */
 
 export const MAX_AUDIO_DURATION_SECONDS = 30;
@@ -78,37 +79,18 @@ function canvasToJpegBlob(canvas: HTMLCanvasElement, quality: number): Promise<B
   });
 }
 
-const ACCEPTED_IMAGE_TYPES = new Set([
-  "image/jpeg",
-  "image/jpg",
-  "image/png",
-  "image/webp",
-  "image/heic",
-  "image/heif",
-]);
-
 /**
- * Kompres foto nota/struk/QRIS via HTML `<canvas>` ke lebar maks `1280px` dan
- * target ukuran `< 500 KB` (menjaga batas 4 MB Backend & mempercepat unggahan di HP).
+ * Helper bersama untuk mengompresi sumber visual (`<img>` atau `<video>`)
+ * lewat HTML `<canvas>` ke maks `1280px` dan target `< 500 KB`.
  */
-export async function compressImageForUpload(file: File): Promise<CompressedImageResult> {
-  const mime = (file.type || "").toLowerCase();
-  if (mime === "image/svg+xml" || (mime && !ACCEPTED_IMAGE_TYPES.has(mime))) {
-    throw new Error("Format file tidak didukung. Pilih foto berformat JPEG, PNG, atau WebP.");
-  }
-  if (file.size === 0) {
-    throw new Error("File foto kosong. Silakan ambil foto ulang.");
-  }
-  if (file.size > MAX_RAW_INPUT_IMAGE_BYTES) {
-    throw new Error("Ukuran file foto terlalu besar (> 25 MB). Pilih foto lain yang lebih ringan.");
-  }
-
-  const img = await loadImageElement(file);
-  const naturalW = img.naturalWidth || img.width;
-  const naturalH = img.naturalHeight || img.height;
-
+async function compressVisualSource(
+  source: HTMLImageElement | HTMLVideoElement,
+  naturalW: number,
+  naturalH: number,
+  outputFilename: string,
+): Promise<CompressedImageResult> {
   if (!naturalW || !naturalH) {
-    throw new Error("Dimensi foto tidak valid. Coba ambil foto ulang.");
+    throw new Error("Dimensi gambar tidak valid. Coba ambil foto ulang.");
   }
 
   let scale = Math.min(1, MAX_IMAGE_DIMENSION_PX / Math.max(naturalW, naturalH));
@@ -127,14 +109,14 @@ export async function compressImageForUpload(file: File): Promise<CompressedImag
     // Latar putih untuk PNG transparan agar tulisan nota tetap kontras saat jadi JPEG.
     ctx.fillStyle = "#FFFFFF";
     ctx.fillRect(0, 0, w, h);
-    ctx.drawImage(img, 0, 0, w, h);
+    ctx.drawImage(source, 0, 0, w, h);
     return canvasToJpegBlob(canvas, quality);
   };
 
-  let quality = 0.84;
+  let quality = 0.86;
   let blob = await renderAtSize(width, height, quality);
 
-  // Turunkan kualitas bertahap hingga < 500 KB; bila masih di atas 500 KB, perkecil sedikit.
+  // Turunkan kualitas bertahap hingga < 500 KB; bila masih di atas 500 KB, perkecil dimensi.
   while (blob.size > TARGET_IMAGE_MAX_BYTES && quality > 0.45) {
     quality = Math.max(0.45, Number((quality - 0.1).toFixed(2)));
     blob = await renderAtSize(width, height, quality);
@@ -151,16 +133,64 @@ export async function compressImageForUpload(file: File): Promise<CompressedImag
     throw new Error("Ukuran foto masih melebihi 4 MB. Coba ambil foto dengan resolusi lebih kecil.");
   }
 
-  const baseName = file.name.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_-]+/g, "_") || "nota";
-  const filename = `${baseName.slice(0, 40)}.jpg`;
   const previewUrl = URL.createObjectURL(blob);
 
   return {
     blob,
-    filename,
+    filename: outputFilename,
     width,
     height,
     bytes: blob.size,
     previewUrl,
   };
+}
+
+/**
+ * Ambil satu frame langsung dari stream kamera `<video>` lalu kompres ke JPEG `< 500 KB`.
+ */
+export async function compressVideoFrameForUpload(
+  video: HTMLVideoElement,
+  filename = `kamera_${Date.now()}.jpg`,
+): Promise<CompressedImageResult> {
+  if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
+    throw new Error("Kamera belum siap. Tunggu gambar tampil sebentar lalu tekan Ambil Foto.");
+  }
+  return compressVisualSource(video, video.videoWidth, video.videoHeight, filename);
+}
+
+const ACCEPTED_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "image/heic",
+  "image/heif",
+]);
+
+/**
+ * Kompres foto nota/struk/QRIS dari galeri/berkas via HTML `<canvas>` ke lebar maks `1280px`
+ * dan target ukuran `< 500 KB` (menjaga batas 4 MB Backend & mempercepat unggahan di HP).
+ */
+export async function compressImageForUpload(file: File): Promise<CompressedImageResult> {
+  const mime = (file.type || "").toLowerCase();
+  if (mime === "image/svg+xml" || (mime && !ACCEPTED_IMAGE_TYPES.has(mime))) {
+    throw new Error("Format file tidak didukung. Pilih foto berformat JPEG, PNG, atau WebP.");
+  }
+  if (file.size === 0) {
+    throw new Error("File foto kosong. Silakan ambil foto ulang.");
+  }
+  if (file.size > MAX_RAW_INPUT_IMAGE_BYTES) {
+    throw new Error("Ukuran file foto terlalu besar (> 25 MB). Pilih foto lain yang lebih ringan.");
+  }
+
+  const img = await loadImageElement(file);
+  const baseName = file.name.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_-]+/g, "_") || "nota";
+  const filename = `${baseName.slice(0, 40)}.jpg`;
+
+  return compressVisualSource(
+    img,
+    img.naturalWidth || img.width,
+    img.naturalHeight || img.height,
+    filename,
+  );
 }

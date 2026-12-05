@@ -52,7 +52,8 @@ function DashboardShell({ children }: { children: ReactNode }) {
     captureError,
     clearCaptureError,
     handleAudioRecorded,
-    handlePhotoSelected,
+    openCameraModal,
+    cancelExtraction,
     setCaptureErrorMessage,
     logout,
   } = useDashboard();
@@ -179,15 +180,24 @@ function DashboardShell({ children }: { children: ReactNode }) {
               Rekam pesanan suara atau unggah foto nota, struk bahan, dan bukti bayar QRIS.
             </p>
 
-            {/* Progres AI Transparan */}
+            {/* Progres AI Transparan + Tombol Batal */}
             {extracting && (
               <div
                 role="status"
                 aria-live="polite"
-                className="mt-3 flex items-center gap-2.5 rounded-[12px] border border-[#0F766E]/25 bg-[#F0FDFA] px-3 py-2.5 text-xs font-semibold text-[#0F766E]"
+                className="mt-3 flex items-center justify-between gap-2 rounded-[12px] border border-[#0F766E]/25 bg-[#F0FDFA] px-3 py-2 text-xs font-semibold text-[#0F766E]"
               >
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-                <span className="truncate">{extracting.stepLabel}</span>
+                <div className="flex min-w-0 items-center gap-2">
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                  <span className="truncate">{extracting.stepLabel}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={cancelExtraction}
+                  className="shrink-0 rounded-[8px] px-2 py-1 text-[11px] font-bold text-[#525B65] hover:bg-[#0F766E]/10 hover:text-[#111827]"
+                >
+                  Batal
+                </button>
               </div>
             )}
 
@@ -223,8 +233,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
                 <PhotoCaptureButton
                   disabled={captureDisabled}
                   label="Foto Nota / Struk / QRIS"
-                  onPhotoReady={handlePhotoSelected}
-                  onError={setCaptureErrorMessage}
+                  onOpenCamera={openCameraModal}
                 />
               )}
             </div>
