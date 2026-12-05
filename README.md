@@ -98,7 +98,7 @@ sequenceDiagram
 
 | Lapisan | Teknologi | Dasar Pemilihan |
 | :--- | :--- | :--- |
-| **Frontend (PWA)** | TypeScript, Next.js (App Router), React, Tailwind CSS, Lucide Icons, `@supabase/ssr` | Render ringan di HP, dukungan PWA (`manifest.ts`), dan *Split-View* otomatis di desktop. |
+| **Frontend (PWA & Motion)** | TypeScript, Next.js (App Router), React, Tailwind CSS, Lucide Icons, GSAP (`ScrollTrigger`), Lenis, `@supabase/ssr` | Render ringan di HP, dukungan PWA (`manifest.ts`), *Split-View* otomatis di desktop, serta smooth scroll dan transisi presisi tanpa mengganggu kecepatan input kasir. |
 | **Audio & Kamera** | `MediaDevices.getUserMedia` (`noiseSuppression`, `echoCancellation`, `autoGainControl`), `MediaRecorder` (`audio/webm` Android / `audio/mp4` iOS), HTML `<canvas>` | Bawaan browser lintas Android/iOS tanpa biaya tambahan. Kompresi gambar ke maks `1280px` (`< 500 KB`) menjaga batas payload `4.5 MB` Vercel Functions. |
 | **Backend API** | Python 3.12, FastAPI, Pydantic v2, `python-multipart`, `supabase` Python SDK | Validasi skema ketat, dokumentasi OpenAPI/Swagger (`/docs`) otomatis, dan siap dijalankan di Vercel Python Functions. |
 | **AI Multimodal** | Google Gemini API — `google-genai >= 3.5.0`, Interactions API (`client.interactions.create`), model `gemini-4-hydrogen` (fallback `gemini-3.5-flash-lite`), `store=False` | Satu model untuk audio langsung (bahasa Indonesia sehari-hari + singkatan lokal) dan gambar (nota tulis tangan, struk, bukti QRIS) dengan Structured JSON Output tanpa menyimpan data usaha di server AI. |
@@ -115,6 +115,8 @@ Repository menggunakan pola monorepo dengan 3 zona kepemilikan terpisah untuk pe
 ```text
 CatatResik/
 ├── README.md
+├── AGENTS.md                              # Kontrak aturan engineering, UI/Motion & kualitas kode
+├── BLUEPRINT.md                           # Master blueprint teknis, ERD, API & runbook sprint
 ├── .gitignore
 ├── web/                                   # Frontend: Next.js App Router (TypeScript PWA)
 │   ├── public/
@@ -123,7 +125,7 @@ CatatResik/
 │   └── src/
 │       ├── app/
 │       │   ├── manifest.ts                # Konfigurasi PWA (Add to Home Screen)
-│       │   ├── layout.tsx                 # Font Plus Jakarta Sans & metadata viewport mobile
+│       │   ├── layout.tsx                 # Font Plus Jakarta Sans, SmoothScrollProvider & metadata
 │       │   ├── login/page.tsx             # 1-Klik Demo WF Express, Google OAuth, Email/Sandi
 │       │   ├── auth/callback/route.ts     # Handler callback OAuth Google Supabase
 │       │   ├── onboarding/page.tsx        # Setup 10 detik (Nama Usaha + Preset Generik)
@@ -133,14 +135,17 @@ CatatResik/
 │       │       ├── tunggakan/page.tsx     # Tab 2: Belum Bayar, Status Cucian & WA 1-Klik
 │       │       └── laporan/page.tsx       # Tab 3: Tutup Kas Harian/Mingguan & Daftar Harga
 │       ├── components/
+│       │   ├── SmoothScrollProvider.tsx   # Lenis smooth scroll tersinkron ke GSAP ScrollTrigger
+│       │   ├── SplitWords.tsx             # Reveal judul & keterangan per kata (once: true, a11y)
 │       │   ├── VoiceRecorderButton.tsx    # MediaRecorder + noiseSuppression + bar rekaman
 │       │   ├── PhotoCaptureButton.tsx     # Kamera/Galeri + kompresi Canvas (< 500 KB)
-│       │   ├── ConfirmationSheet.tsx      # Bottom Sheet 1-Tap + Range Picker + QRIS Match
+│       │   ├── ConfirmationSheet.tsx      # Bottom Sheet 1-Tap (data-lenis-prevent) + Range/QRIS
 │       │   ├── TransactionCard.tsx        # Kartu transaksi (#CR-001) + tombol status & WA
 │       │   └── DailyCloseCard.tsx         # Kartu Rekonsiliasi Saldo Laci Tunai vs QRIS
 │       └── lib/
 │           ├── supabase/                  # client.ts, server.ts, middleware.ts
 │           ├── api-client.ts              # Wrapper fetch ke FastAPI (menyisipkan Bearer JWT)
+│           ├── format.ts                  # Sumber tunggal formatter Rupiah, berat kg & tanggal WIB
 │           └── whatsapp.ts                # Generator link wa.me + fallback & 3 template pesan
 │
 ├── api/                                   # Backend: Python FastAPI (Vercel Python Functions)
@@ -203,10 +208,10 @@ Akurasi pembukuan dijaga dengan 4 lapisan pengaman:
 | `POST /api/v1/auth/demo` | Login 1-klik akun demo resmi WF Express (plus `POST /api/v1/auth/demo/reset` berproteksi JWT demo) | Terbatas hanya untuk akun demo WF Express. |
 | `POST /api/v1/shops/setup` | Membuat profil `shops` + menyalin preset harga generik laundry (idempotent, 1 akun = 1 toko) | Wajib `Bearer JWT`, RLS aktif. |
 | `POST /api/v1/ai/extract` | Menerima `multipart/form-data` (audio/foto maks `4 MB`), ekstraksi via `gemini-4-hydrogen` (`store=False`), kalkulasi `pricing_engine.py`, dan pencocokan `qris_matcher.py` | Wajib `Bearer JWT`, cek MIME & ukuran file, rate-limit per user. |
-| `GET / POST /api/v1/transactions` | Memuat transaksi (mendukung filter `payment_status`, `laundry_status`, dan cucian selesai `> 3 hari`) / menyimpan transaksi baru + `ai_audit_logs` + kode nota `#CR-001` | Validasi Pydantic v2, hitung ulang total di server Python, RLS via JWT user. |
+| `GET / POST /api/v1/transactions` | Memuat transaksi (mendukung filter `payment_status`, `laundry_status`, dan `stale_unpicked_days=3` untuk cucian selesai `> 3 hari`) / menyimpan transaksi baru + `ai_audit_logs` + kode nota `#CR-001` + upload & *Signed URL* 5 menit untuk private bucket `receipts` | Validasi Pydantic v2, hitung ulang total di server Python, RLS via JWT user. |
 | `PATCH /api/v1/transactions/{id}/pay` | Melunasi tagihan `BELUM_BAYAR` -> `LUNAS`, mengisi `payment_method`, `paid_at`, & `payment_proof_path` (tanpa menimpa `receipt_image_path`) | Idempotent (tolak jika sudah `LUNAS`), RLS `USING + WITH CHECK`. |
 | `PATCH /api/v1/transactions/{id}/status` | Memperbarui status cucian (`DIPROSES` -> `SELESAI` [mengisi `completed_at`] -> `DIAMBIL`) | Khusus transaksi `PEMASUKAN`, enum Pydantic + RLS. |
-| `GET / POST / PUT / DELETE /api/v1/prices` | CRUD daftar harga toko (tetap & rentang + `quick_prices` + `aliases`) | Multi-tenant terisolasi per `shop_id`. |
+| `GET / POST / PUT / DELETE /api/v1/prices` | CRUD daftar harga toko (tetap & rentang + `quick_prices` + `aliases`; `GET` mendukung `?include_inactive=true` untuk layanan draft seperti `Antar-Jemput`) | Multi-tenant terisolasi per `shop_id`. |
 | `GET /api/v1/reports/summary` | Query `?period=daily` atau `weekly` — menghitung Tutup Kas berbasis kas (`saldo_laci_tunai`, masuk/keluar tunai vs non-tunai, total pengeluaran, laba bersih kas) + snapshot total piutang aktif | Query view `v_daily_cashflow` (`security_invoker = true`) + indeks `idx_tx_shop_unpaid`. |
 
 ---
@@ -246,11 +251,17 @@ CatatResik dirancang dengan pendekatan utilitas buku kas yang terang, tenang, da
 | Semantik Finansial | Lunas `#15803D` (`#DCFCE7`) · Belum Bayar `#B45309` (`#FEF3C7`) · Lewat `>3 Hari` `#B91C1C` (`#FEE2E2`) · Pengeluaran `#334155` / `#BE123C` · WA `#16A34A` | Setiap warna memiliki makna operasional yang konsisten. |
 | Tipografi & Target Sentuh | `Plus Jakarta Sans` + wajib `tabular-nums` pada nominal Rupiah & kg; tinggi tombol minimal `44px`, tombol aksi utama `56px` | Angka nominal sejajar vertikal dan nyaman disentuh satu tangan / jari lembap. |
 
-### Struktur 3 Tab Mobile (*Thumb-Zone First*) & Desktop
+### Struktur 3 Tab Mobile (*Thumb-Zone First*) & Responsif Lintas Perangkat
 * **Tab 1 — `Catat`:** 1 Kartu Ringkas Terpadu di atas (Laba Bersih Kas, Masuk/Keluar, bar pintas Belum Bayar), daftar catatan hari ini di tengah (menampilkan `#CR-001`), serta *Sticky Action Dock* (`Rekam Suara` & `Foto Nota`) tepat di atas *Bottom Navigation Bar*.
 * **Tab 2 — `Tunggakan & Status`:** 3 filter independen (`Belum Bayar`, `Belum Diambil >3 Hari`, `Diproses`), kartu menampilkan kode nota, umur cucian, serta aksi cepat `Tandai Selesai / Diambil` (menawarkan *Kabar Selesai ke WA*), `Tandai Lunas`, `Kirim WA` (dengan fallback `wa.me/?text=...` jika nomor WA belum tercatat), dan `Salin Pesan`.
-* **Tab 3 — `Laporan & Daftar Harga`:** switch `Tutup Kas` (`Hari Ini` / `7 Hari`) menampilkan rekonsiliasi **Saldo Laci Tunai** vs **Masuk/Keluar QRIS & Transfer**, Pengeluaran Bahan, Laba Bersih Kas, & Total Piutang Aktif; serta `Daftar Harga` untuk mengelola layanan tetap, rentang, dan `aliases` AI secara *real-time*.
-* **Layar Desktop (`>= 1024px`):** beradaptasi menjadi *Split-View Terstruktur* (`max-w-5xl` terpusat) — panel input cepat & ringkasan kas di kiri (`380px`), daftar transaksi/tunggakan/laporan di kanan.
+* **Tab 3 — `Laporan & Daftar Harga`:** switch `Tutup Kas` (`Hari Ini` / `7 Hari`) menampilkan rekonsiliasi **Saldo Laci Tunai** vs **Masuk/Keluar QRIS & Transfer**, Pengeluaran Bahan, Laba Bersih Kas, & Total Piutang Aktif; serta `Daftar Harga` (`?include_inactive=true`) untuk mengelola layanan tetap, rentang, draft, dan `aliases` AI secara *real-time*.
+* **Responsif Utuh (`360px` / `390px` / `768px` / `>= 1024px`):** seluruh kontrol dan informasi tetap utuh tanpa ada elemen yang hilang atau terpotong; pada layar desktop (`>= 1024px`) beradaptasi menjadi *Split-View Terstruktur* (`max-w-5xl` terpusat) — panel input cepat & ringkasan kas di kiri (`380px`), daftar transaksi/tunggakan/laporan di kanan.
+
+### Arsitektur Motion (`GSAP + ScrollTrigger + Lenis`) & Kualitas Kode
+* **Smooth Scroll (`Lenis`):** dijalankan lewat `SmoothScrollProvider.tsx` yang tersinkron ke `ScrollTrigger.update` dan `gsap.ticker` (`lagSmoothing(0)`), dengan `data-lenis-prevent` pada container scroll internal (*Bottom Sheet* / modal) agar scroll di layar sentuh tetap mulus.
+* **Word-by-Word Scroll Reveal (`SplitWords.tsx`):** judul utama dan keterangan section muncul per kata saat masuk viewport menggunakan `GSAP + ScrollTrigger` (`once: true`, `overflow-hidden` word masks, `aria-label` lengkap untuk aksesibilitas).
+* **Animasi Masuk Kartu & Micro-Hover Presisi:** kartu masuk dengan *stagger* ringan (`clearProps: "transform"` agar tidak mengganggu `position: fixed`), micro-hover `-2px` aktif khusus perangkat pointer (`@media (hover: hover) and (pointer: fine)`, `CLS = 0`), dan `active:scale-[0.985]` di layar sentuh. Seluruh animasi wajib memakai `gsap.context().revert()`, menghormati `prefers-reduced-motion`, dan tidak pernah menunda tombol aksi utama di atas *fold*.
+* **Realistis & Modular (Zero-Dummy, DRY):** seluruh layar membaca data asli dari Supabase PostgreSQL melalui RLS JWT — tanpa array transaksi/pelanggan/WA/AI dummy di kode runtime, dan tanpa duplikasi utilitas formatter maupun skema. Detail kontrak lengkap tercatat di [AGENTS.md](./AGENTS.md) dan [BLUEPRINT.md](./BLUEPRINT.md).
 
 ---
 
@@ -315,7 +326,7 @@ Aplikasi berjalan di `http://localhost:3000`. Untuk pengujian mikrofon, kamera, 
 
 ## Alur Kolaborasi Tim (3 Zona Paralel)
 
-Untuk mencegah *merge conflict* selama sprint 2 hari, setiap peran bekerja di branch dan foldernya masing-masing:
+Sebelum menulis kode, setiap anggota tim dan coding agent wajib membaca [AGENTS.md](./AGENTS.md) dan [BLUEPRINT.md](./BLUEPRINT.md). Untuk mencegah *merge conflict* selama sprint 2 hari, setiap peran bekerja di branch dan foldernya masing-masing:
 
 * **Database (`feat/database`):** hanya mengubah `supabase/`
 * **Backend (`feat/backend`):** hanya mengubah `api/`
@@ -327,7 +338,7 @@ git fetch origin
 git merge origin/main
 git push -u origin feat/<peran>
 ```
-Gabungkan ke `main` melalui *Pull Request* di GitHub setelah setiap modul selesai diverifikasi. Jangan pernah men-commit file `.env` atau `.env.local`.
+Gabungkan ke `main` melalui *Pull Request* di GitHub setelah setiap modul selesai diverifikasi sesuai checklist di [AGENTS.md](./AGENTS.md). Jangan pernah men-commit file `.env` atau `.env.local`.
 
 ---
 
