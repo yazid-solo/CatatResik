@@ -154,4 +154,8 @@ textarea:focus-visible {
     animation: none;
     transform: scaleY(0.7);
   }
+  [data-splash-initial] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }

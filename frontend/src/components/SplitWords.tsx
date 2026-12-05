@@ -94,12 +94,12 @@ export function SplitWords({
         <span
           key={`${word}-${index}`}
           aria-hidden="true"
-          className="inline-block overflow-hidden py-[0.06em] -my-[0.06em] align-bottom"
+          className={`inline-block overflow-hidden py-[0.06em] -my-[0.06em] align-bottom ${index < words.length - 1 ? "mr-[0.26em]" : ""
+            }`}
         >
           <span data-split-word className="inline-block will-change-transform">
             {word}
           </span>
-          {index < words.length - 1 ? "\u00A0" : ""}
         </span>
       ))}
     </Tag>
