@@ -121,11 +121,13 @@ textarea:focus-visible {
 
 /* Gelombang rekaman suara tenang (bukan berkedip agresif) */
 @keyframes calm-wave {
+
   0%,
   100% {
     transform: scaleY(0.35);
     opacity: 0.72;
   }
+
   50% {
     transform: scaleY(1);
     opacity: 1;
@@ -142,18 +144,78 @@ textarea:focus-visible {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+/* Permukaan Glassmorphism khusus halaman Masuk & Daftar (elegan, terang, presisi) */
+.auth-glass-shell {
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 28px 72px -26px rgba(6, 78, 71, 0.22),
+    0 8px 24px -10px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+}
+
+.auth-glass-overlay-card {
+  background: linear-gradient(145deg,
+      rgba(255, 255, 255, 0.19) 0%,
+      rgba(6, 78, 71, 0.34) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  box-shadow:
+    0 24px 48px -18px rgba(4, 38, 35, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.38);
+  backdrop-filter: blur(14px) saturate(145%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
+}
+
+.auth-glass-pill {
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  box-shadow:
+    0 10px 24px -10px rgba(4, 38, 35, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 200ms ease,
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .auth-glass-pill:hover {
+    transform: translateY(-1.5px);
+    background: rgba(255, 255, 255, 0.28);
+    border-color: rgba(255, 255, 255, 0.9);
+    box-shadow:
+      0 14px 30px -10px rgba(4, 38, 35, 0.52),
+      inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  }
+}
+
+.auth-glass-pill:active {
+  transform: scale(0.975);
+}
+
 @media (prefers-reduced-motion: reduce) {
+
   .ledger-card,
-  .press-feedback {
+  .press-feedback,
+  .auth-glass-pill {
     transition: none;
   }
-  .ledger-card-interactive:hover {
+
+  .ledger-card-interactive:hover,
+  .auth-glass-pill:hover {
     transform: none;
   }
+
   .voice-wave-bar {
     animation: none;
     transform: scaleY(0.7);
   }
+
   [data-splash-initial] {
     opacity: 1 !important;
     transform: none !important;
