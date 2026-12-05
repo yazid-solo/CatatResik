@@ -87,6 +87,17 @@ async def unhandled_exception_handler(_request: Request, exc: Exception) -> JSON
     )
 
 
+@app.get("/", include_in_schema=False)
+def root_probe() -> dict[str, str]:
+    """Friendly root endpoint so opening the Vercel Backend URL directly shows active status."""
+    return {
+        "service": "catatresik-api",
+        "status": "ok",
+        "health": "/health",
+        "docs": "/docs",
+    }
+
+
 @app.get("/health", tags=["Health"], summary="Cek kesehatan server dan kesiapan konfigurasi")
 def health_check() -> dict[str, Any]:
     """Public health probe (never exposes API keys, passwords, or internal secrets)."""

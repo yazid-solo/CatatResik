@@ -3,8 +3,20 @@
  * Rahasia server (GEMINI_API_KEY, service_role) TIDAK PERNAH dibaca di sini.
  */
 
+function cleanEnvValue(value: string): string {
+  let cleaned = value.trim();
+  if (
+    cleaned.length >= 2 &&
+    cleaned[0] === cleaned[cleaned.length - 1] &&
+    (cleaned[0] === '"' || cleaned[0] === "'")
+  ) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+  return cleaned;
+}
+
 function stripTrailingSlash(value: string): string {
-  return value.replace(/\/+$/, "");
+  return cleanEnvValue(value).replace(/\/+$/, "");
 }
 
 function isLoopbackHostname(hostname: string): boolean {
@@ -29,7 +41,7 @@ const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "";
 
 export const publicEnv = {
   supabaseUrl: stripTrailingSlash(SUPABASE_URL),
-  supabasePublishableKey: SUPABASE_PUBLISHABLE_KEY,
+  supabasePublishableKey: cleanEnvValue(SUPABASE_PUBLISHABLE_KEY),
   apiBaseUrl: stripTrailingSlash(API_BASE_URL),
   appUrl: stripTrailingSlash(APP_URL),
 } as const;

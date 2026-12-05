@@ -55,18 +55,42 @@ class Settings(BaseSettings):
         description="Sliding window duration in seconds for AI rate limiter",
     )
 
+    @field_validator(
+        "supabase_url",
+        "supabase_publishable_key",
+        "gemini_api_key",
+        "gemini_api_key_fallback",
+        "gemini_model",
+        "gemini_fallback_model",
+        "allowed_origins",
+        mode="before",
+    )
+    @classmethod
+    def _strip_wrapping_quotes(cls, value: object) -> object:
+        """Strip accidental surrounding quotes/spaces when env vars are pasted into cloud dashboards."""
+        if isinstance(value, str):
+            cleaned = value.strip()
+            if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in ('"', "'"):
+                cleaned = cleaned[1:-1].strip()
+            return cleaned
+        return value
+
     @field_validator("allowed_origins")
     @classmethod
     def _reject_wildcard_origins(cls, value: str) -> str:
-        origins = [item.strip() for item in value.split(",") if item.strip()]
+        origins = [item.strip().strip('"').strip("'") for item in value.split(",") if item.strip()]
         if any(origin == "*" for origin in origins):
             raise ValueError("ALLOWED_ORIGINS tidak boleh mengandung wildcard '*'.")
         return value
 
     @property
     def allowed_origins_list(self) -> list[str]:
-        origins = [item.strip().rstrip("/") for item in self.allowed_origins.split(",") if item.strip()]
-        return [origin for origin in origins if origin != "*"]
+        origins = [
+            item.strip().strip('"').strip("'").rstrip("/")
+            for item in self.allowed_origins.split(",")
+            if item.strip()
+        ]
+        return [origin for origin in origins if origin and origin != "*"]
 
     @property
     def is_supabase_configured(self) -> bool:
