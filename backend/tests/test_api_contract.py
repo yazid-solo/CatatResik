@@ -190,7 +190,11 @@ def test_audio_mime_normalization_for_android_and_ios_mediarecorder() -> None:
     assert normalize_mime_type("image/jpg") == "image/jpeg"
 
 
-def test_transaction_create_invariants_and_no_monthly_report_scope_creep() -> None:
+def test_transaction_create_invariants_and_report_periods() -> None:
+    from datetime import date
+
+    from app.routers.reports import resolve_report_date_range
+
     # PENGELUARAN forces laundry_status=None, payment_status=LUNAS, payment_method=TUNAI by default
     exp_req = TransactionCreateRequest(
         type="PENGELUARAN",
@@ -210,13 +214,37 @@ def test_transaction_create_invariants_and_no_monthly_report_scope_creep() -> No
             payment_method=None,
         )
 
-    # Reports summary rejects unsupported 'monthly' period (anti feature creep)
-    # Note: auth check runs before or alongside query validation depending on FastAPI; verify OpenAPI enum strictly!
+    # Reports summary exposes daily, weekly, monthly + optional month=YYYY-MM
     openapi = client.get("/openapi.json").json()
     params = openapi["paths"]["/api/v1/reports/summary"]["get"]["parameters"]
     period_param = next(p for p in params if p["name"] == "period")
+    month_param = next(p for p in params if p["name"] == "month")
     schema_ref = period_param["schema"]
-    assert schema_ref.get("enum") == ["daily", "weekly"] or "daily" in str(schema_ref)
+    assert schema_ref.get("enum") == ["daily", "weekly", "monthly"]
+    assert month_param["required"] is False
+
+    assert resolve_report_date_range("daily", date(2026, 12, 5)) == (date(2026, 12, 5), date(2026, 12, 5))
+    assert resolve_report_date_range("weekly", date(2026, 12, 5)) == (date(2026, 11, 29), date(2026, 12, 5))
+    assert resolve_report_date_range("monthly", date(2026, 12, 5)) == (date(2026, 12, 1), date(2026, 12, 5))
+    assert resolve_report_date_range("monthly", date(2026, 12, 5), month="2026-12") == (
+        date(2026, 12, 1),
+        date(2026, 12, 5),
+    )
+    # Previous month & leap-year February boundaries
+    assert resolve_report_date_range("monthly", date(2026, 12, 5), month="2026-11") == (
+        date(2026, 11, 1),
+        date(2026, 11, 30),
+    )
+    assert resolve_report_date_range("monthly", date(2026, 12, 5), month="2026-02") == (
+        date(2026, 2, 1),
+        date(2026, 2, 28),
+    )
+    assert resolve_report_date_range("monthly", date(2026, 12, 5), month="2024-02") == (
+        date(2024, 2, 1),
+        date(2024, 2, 29),
+    )
+    with pytest.raises(ValueError, match="melebihi bulan berjalan"):
+        resolve_report_date_range("monthly", date(2026, 12, 5), month="2027-01")
 
 
 def test_email_register_schema_validation() -> None:

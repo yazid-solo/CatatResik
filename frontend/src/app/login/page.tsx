@@ -221,11 +221,15 @@ function LoginFormContent() {
       <div className="mx-auto grid w-full max-w-5xl grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
         {/* Panel kiri — ringkasan fungsi nyata untuk layar desktop */}
         <section className="space-y-5 lg:col-span-6">
-          <div className="inline-flex items-center gap-2.5">
-            <BrandMark size={40} />
-            <div>
-              <p className="text-base font-bold tracking-tight text-[#111827]">CatatResik</p>
-              <p className="text-xs font-medium text-[#525B65]">Buku Kas UMKM Laundry</p>
+          <div className="flex items-center gap-3.5">
+            <BrandMark size={84} />
+            <div className="space-y-1">
+              <span className="inline-flex items-center rounded-full border border-[#0F766E]/20 bg-[#F0FDFA] px-2.5 py-0.5 text-[11px] font-semibold text-[#0F766E]">
+                Buku Kas UMKM Laundry
+              </span>
+              <p className="text-xs font-medium text-[#525B65]">
+                Suara &amp; Foto Nota Otomatis
+              </p>
             </div>
           </div>
 

@@ -106,7 +106,8 @@ function DashboardShell({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-30 border-b border-[#E5E7E2] bg-[#FFFFFF]">
         <div className="mx-auto flex h-16 w-full max-w-2xl items-center justify-between gap-3 px-4 lg:max-w-5xl lg:px-6">
           <Link href="/" className="flex min-w-0 items-center gap-2.5">
-            <BrandMark size={34} className="shrink-0" />
+            <BrandMark size={50} className="shrink-0" />
+            <span aria-hidden="true" className="hidden h-7 w-px shrink-0 bg-[#E5E7E2] sm:block" />
             <div className="min-w-0">
               <p className="truncate text-sm font-bold leading-tight text-[#111827] sm:text-[15px]">
                 {shop?.shop_name || "CatatResik"}

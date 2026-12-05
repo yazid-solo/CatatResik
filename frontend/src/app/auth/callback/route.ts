@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { isApiConfigured, isSupabaseConfigured, publicEnv } from "@/lib/env";
+import { isApiConfigured, isSupabaseConfigured, publicEnv, resolveRequestOrigin } from "@/lib/env";
 import { sanitizeNextPath } from "@/lib/security";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { AuthMeResponse } from "@/lib/types";
@@ -11,7 +11,8 @@ import type { AuthMeResponse } from "@/lib/types";
  * agar pengguna Google baru langsung masuk ke Onboarding 10 Detik (`/onboarding`).
  */
 export async function GET(request: NextRequest) {
-  const { searchParams, origin } = request.nextUrl;
+  const { searchParams } = request.nextUrl;
+  const origin = resolveRequestOrigin(request);
   const code = searchParams.get("code");
   const oauthError = searchParams.get("error");
   const nextPath = sanitizeNextPath(searchParams.get("next"));
@@ -41,7 +42,11 @@ export async function GET(request: NextRequest) {
 
   if (isApiConfigured()) {
     try {
-      const meRes = await fetch(`${publicEnv.apiBaseUrl}/api/v1/auth/me`, {
+      const serverApiBase = publicEnv.apiBaseUrl.replace(
+        /^http:\/\/localhost(?=[:/]|$)/i,
+        "http://127.0.0.1",
+      );
+      const meRes = await fetch(`${serverApiBase}/api/v1/auth/me`, {
         method: "GET",
         headers: {
           Accept: "application/json",

@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-import { isSupabaseConfigured, publicEnv } from "@/lib/env";
+import { isSupabaseConfigured, publicEnv, resolveRequestOrigin } from "@/lib/env";
 
 const PUBLIC_PATHS = ["/login", "/auth/callback"];
 const SESSION_VERIFY_TIMEOUT_MS = 5_000;
@@ -16,6 +16,14 @@ function hasSupabaseAuthCookie(request: NextRequest): boolean {
     .some((cookie) => cookie.name.startsWith("sb-") && cookie.name.includes("auth-token"));
 }
 
+function buildRedirectUrl(request: NextRequest, pathname: string, nextParam?: string): URL {
+  const target = new URL(pathname, resolveRequestOrigin(request));
+  if (nextParam && nextParam !== "/") {
+    target.searchParams.set("next", nextParam);
+  }
+  return target;
+}
+
 /**
  * Menyegarkan sesi Supabase SSR pada setiap permintaan halaman dan melindungi
  * rute privat agar pengunjung belum login langsung diarahkan ke `/login`,
@@ -28,9 +36,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
 
   if (!isSupabaseConfigured()) {
     if (!publicRoute) {
-      const loginUrl = request.nextUrl.clone();
-      loginUrl.pathname = "/login";
-      return NextResponse.redirect(loginUrl);
+      return NextResponse.redirect(buildRedirectUrl(request, "/login"));
     }
     return NextResponse.next({ request });
   }
@@ -38,12 +44,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   // Fast-path: tanpa cookie sesi Supabase, hindari round-trip jaringan yang pasti null.
   if (!hasSupabaseAuthCookie(request)) {
     if (!publicRoute) {
-      const loginUrl = request.nextUrl.clone();
-      loginUrl.pathname = "/login";
-      if (pathname !== "/") {
-        loginUrl.searchParams.set("next", pathname);
-      }
-      return NextResponse.redirect(loginUrl);
+      return NextResponse.redirect(buildRedirectUrl(request, "/login", pathname));
     }
     return NextResponse.next({ request });
   }
@@ -105,19 +106,11 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   }
 
   if (!user && !publicRoute) {
-    const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = "/login";
-    if (pathname !== "/") {
-      loginUrl.searchParams.set("next", pathname);
-    }
-    return NextResponse.redirect(loginUrl);
+    return NextResponse.redirect(buildRedirectUrl(request, "/login", pathname));
   }
 
   if (user && pathname === "/login") {
-    const homeUrl = request.nextUrl.clone();
-    homeUrl.pathname = "/";
-    homeUrl.search = "";
-    return NextResponse.redirect(homeUrl);
+    return NextResponse.redirect(buildRedirectUrl(request, "/"));
   }
 
   return supabaseResponse;

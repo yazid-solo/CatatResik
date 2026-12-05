@@ -155,6 +155,36 @@ export function formatIsoDayLabel(isoDate: string): string {
   }).format(utcNoon);
 }
 
+/** Tanggal WIB ISO `2026-12-05` -> `Desember 2026`. */
+export function formatIsoMonthYearLabel(isoDate: string): string {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const utcNoon = new Date(Date.UTC(y, (m ?? 1) - 1, d ?? 1, 5));
+  return new Intl.DateTimeFormat(LOCALE, {
+    timeZone: WIB_TIMEZONE,
+    month: "long",
+    year: "numeric",
+  }).format(utcNoon);
+}
+
+/** Bulan berjalan WIB dalam format `YYYY-MM` (misal `2026-12`). */
+export function currentMonthWIB(now: Date = new Date()): string {
+  return todayWIBISO(now).slice(0, 7);
+}
+
+/** Geser `YYYY-MM` sebanyak `deltaMonths` bulan (contoh: `shiftYearMonth("2026-01", -1)` -> `"2025-12"`). */
+export function shiftYearMonth(yearMonth: string, deltaMonths: number): string {
+  const [rawY, rawM] = yearMonth.split("-").map(Number);
+  const totalMonths = (rawY || 2026) * 12 + ((rawM || 1) - 1) + deltaMonths;
+  const nextYear = Math.floor(totalMonths / 12);
+  const nextMonth = ((totalMonths % 12) + 12) % 12;
+  return `${String(nextYear).padStart(4, "0")}-${String(nextMonth + 1).padStart(2, "0")}`;
+}
+
+/** Format `YYYY-MM` -> `November 2026`. */
+export function formatYearMonthLabel(yearMonth: string): string {
+  return formatIsoMonthYearLabel(`${yearMonth}-01`);
+}
+
 /** Detik -> `00:04`. */
 export function formatDuration(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));

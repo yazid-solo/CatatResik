@@ -109,10 +109,10 @@ export default function OnboardingPage() {
       <div className="mx-auto w-full max-w-lg">
         {/* Baris atas identitas + tombol keluar */}
         <header className="mb-6 flex items-center justify-between gap-3">
-          <div className="inline-flex items-center gap-2.5">
-            <BrandMark size={36} />
-            <div>
-              <p className="text-sm font-bold text-[#111827]">CatatResik</p>
+          <div className="inline-flex items-center gap-3">
+            <BrandMark size={52} />
+            <div className="border-l border-[#E5E7E2] pl-3">
+              <p className="text-xs font-semibold text-[#111827]">Setup Akun Toko</p>
               {userEmail && <p className="text-xs text-[#525B65]">{userEmail}</p>}
             </div>
           </div>

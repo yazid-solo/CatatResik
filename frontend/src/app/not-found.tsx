@@ -6,7 +6,7 @@ export default function NotFound() {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-[#F7F8F6] px-4">
       <div className="ledger-card w-full max-w-sm p-6 text-center">
-        <BrandMark size={40} className="mx-auto" />
+        <BrandMark size={88} className="mx-auto" />
         <h1 className="mt-4 text-lg font-bold text-[#111827]">Halaman Tidak Ditemukan</h1>
         <p className="mt-1.5 text-xs leading-relaxed text-[#525B65]">
           Tautan yang Anda buka tidak tersedia di buku kas CatatResik.

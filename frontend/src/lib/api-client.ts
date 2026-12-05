@@ -208,9 +208,10 @@ interface RequestOptions {
   tokenOverride?: string;
   signal?: AbortSignal;
   timeoutMs?: number;
+  accept?: string;
 }
 
-async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+async function apiFetchResponse(path: string, options: RequestOptions = {}): Promise<Response> {
   if (!isApiConfigured()) {
     throw new ApiError(
       "Konfigurasi server (NEXT_PUBLIC_API_BASE_URL) belum diatur pada lingkungan aplikasi.",
@@ -226,11 +227,12 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
     tokenOverride,
     signal,
     timeoutMs = DEFAULT_API_TIMEOUT_MS,
+    accept = "application/json",
   } = options;
   const url = `${resolveApiBaseUrl()}${path}`;
 
   const execute = async (token: string | null): Promise<Response> => {
-    const headers = new Headers({ Accept: "application/json" });
+    const headers = new Headers({ Accept: accept });
     let requestBody: BodyInit | undefined;
 
     if (json !== undefined) {
@@ -327,10 +329,14 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
     );
   }
 
+  return response;
+}
+
+async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await apiFetchResponse(path, options);
   if (response.status === 204) {
     return undefined as T;
   }
-
   return (await response.json()) as T;
 }
 
@@ -578,9 +584,43 @@ export function deletePrice(priceId: string): Promise<void> {
 export function getReportSummary(
   period: ReportPeriod = "daily",
   signal?: AbortSignal,
+  month?: string,
 ): Promise<ReportSummary> {
-  return apiRequest<ReportSummary>(`/api/v1/reports/summary?period=${period}`, {
+  const params = new URLSearchParams({ period });
+  if (period === "monthly" && month) {
+    params.set("month", month);
+  }
+  return apiRequest<ReportSummary>(`/api/v1/reports/summary?${params.toString()}`, {
     method: "GET",
     signal,
   });
+}
+
+function extractDownloadFilename(contentDisposition: string | null, fallback: string): string {
+  if (!contentDisposition) return fallback;
+  const match = /filename="?([a-zA-Z0-9._-]+\.xlsx)"?/i.exec(contentDisposition);
+  return match?.[1] || fallback;
+}
+
+export async function downloadReportExcel(
+  period: ReportPeriod = "daily",
+  month?: string,
+): Promise<{ blob: Blob; filename: string }> {
+  const params = new URLSearchParams({ period });
+  if (period === "monthly" && month) {
+    params.set("month", month);
+  }
+  const response = await apiFetchResponse(`/api/v1/reports/export?${params.toString()}`, {
+    method: "GET",
+    timeoutMs: UPLOAD_API_TIMEOUT_MS,
+    accept:
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/json",
+  });
+  const blob = await response.blob();
+  const fallback =
+    period === "monthly" && month
+      ? `CatatResik_Laporan_Bulanan_${month}.xlsx`
+      : `CatatResik_Laporan_${period}.xlsx`;
+  const filename = extractDownloadFilename(response.headers.get("content-disposition"), fallback);
+  return { blob, filename };
 }

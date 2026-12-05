@@ -174,7 +174,7 @@ CatatResik/
 │   │       ├── ai.py                      # POST /api/v1/ai/extract (Audio / Foto + validasi magic bytes)
 │   │       ├── transactions.py            # GET/POST /transactions, PATCH /pay & /status, upload & Signed URL
 │   │       ├── prices.py                  # CRUD /api/v1/prices (tetap, rentang, draft & aliases)
-│   │       └── reports.py                 # GET /api/v1/reports/summary?period=daily|weekly
+│   │       └── reports.py                 # GET /api/v1/reports/summary?period=daily|weekly|monthly
 │   └── tests/                             # 39 unit, kontrak API, & audit keamanan pytest
 │
 └── supabase/
@@ -216,7 +216,8 @@ Akurasi pembukuan dijaga dengan 4 lapisan pengaman:
 | `PATCH /api/v1/transactions/{id}/pay` | Melunasi tagihan `BELUM_BAYAR` -> `LUNAS`, mengisi `payment_method`, `paid_at`, & `payment_proof_path` (tanpa menimpa `receipt_image_path`) | Idempotent (tolak jika sudah `LUNAS`), RLS `USING + WITH CHECK`. |
 | `PATCH /api/v1/transactions/{id}/status` | Memperbarui status cucian (`DIPROSES` -> `SELESAI` [mengisi `completed_at`] -> `DIAMBIL`) | Khusus transaksi `PEMASUKAN`, enum Pydantic + RLS. |
 | `GET / POST / PUT / DELETE /api/v1/prices` | CRUD daftar harga toko (tetap & rentang + `quick_prices` + `aliases`; `GET` mendukung `?include_inactive=true` untuk layanan draft seperti `Antar-Jemput`) | Multi-tenant terisolasi per `shop_id`. |
-| `GET /api/v1/reports/summary` | Query `?period=daily` atau `weekly` — menghitung Tutup Kas berbasis kas (`saldo_laci_tunai`, masuk/keluar tunai vs non-tunai, total pengeluaran, laba bersih kas) + snapshot total piutang aktif | Query view `v_daily_cashflow` (`security_invoker = true`) + indeks `idx_tx_shop_unpaid`. |
+| `GET /api/v1/reports/summary` | Query `?period=daily`, `weekly`, atau `monthly` (+ opsional `&month=YYYY-MM` untuk Bulan Ini, Bulan Kemarin, atau bulan sebelumnya WIB) — menghitung Tutup Kas berbasis kas (`saldo_laci_tunai`, masuk/keluar tunai vs non-tunai, total pengeluaran, laba bersih kas) + snapshot total piutang aktif | Query view `v_daily_cashflow` (`security_invoker = true`) + indeks `idx_tx_shop_unpaid`. |
+| `GET /api/v1/reports/export` | Unduh file Excel (`.xlsx`, 2 sheet: `Ringkasan Tutup Kas` + `Rincian Transaksi`) untuk periode `daily`, `weekly`, atau `monthly` (+ `&month=YYYY-MM`) | Dilindungi RLS JWT & sanitasi anti *Excel Formula Injection*. |
 
 ---
 

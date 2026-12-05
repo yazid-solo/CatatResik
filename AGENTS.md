@@ -9,7 +9,7 @@ Baca **`BLUEPRINT.md`** dan **`README.md`** sebelum menulis kode apa pun.
 ## 1. Prinsip Produk & Batasan Ruang Lingkup (Ketat)
 
 * **Satu-satunya acuan masalah & fitur:** hanya kerjakan solusi yang menjawab 5 masalah nyata UMKM laundry pada dokumen ide `TechVibe` dan `BLUEPRINT.md` (studi kasus: **UMKM Laundry WF Express**, arsitektur **multi-tenant** untuk seluruh UMKM laundry di Yogyakarta).
-* **Dilarang *feature creep*:** jangan menambahkan fitur di luar ruang lingkup (misalnya filter bulanan, export CSV, modul inventaris stok rumit, CRM kontak terpisah, pengaturan `stale_days_limit`, atau WhatsApp Business API berbayar).
+* **Dilarang *feature creep*:** jangan menambahkan fitur di luar ruang lingkup (misalnya modul inventaris stok rumit, CRM kontak terpisah, pengaturan `stale_days_limit`, atau WhatsApp Business API berbayar).
 * **Realistis dunia nyata — DILARANG data tiruan / akun demo pintas di kode produksi:**
   * Jangan pernah membuat array transaksi palsu, pelanggan palsu, nomor WA palsu, file sampel statis (`demo-samples`), jalur login demo hardcoded (`/auth/demo`), atau respon AI tiruan di jalur runtime Frontend maupun Backend.
   * Seluruh tampilan wajib memakai autentikasi nyata (Google OAuth 2.0 PKCE atau Email & Sandi via Supabase Auth) dan membaca data nyata dari Supabase PostgreSQL melalui RLS JWT.

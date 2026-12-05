@@ -4,7 +4,12 @@ import { ArrowRight, Banknote, CreditCard, Wallet } from "lucide-react";
 import Link from "next/link";
 
 import { SplitWords } from "@/components/SplitWords";
-import { formatIsoDateLabel, formatIsoDayLabel, formatRupiah } from "@/lib/format";
+import {
+  formatIsoDateLabel,
+  formatIsoDayLabel,
+  formatIsoMonthYearLabel,
+  formatRupiah,
+} from "@/lib/format";
 import type { ReportSummary } from "@/lib/types";
 
 interface DailyCloseCardProps {
@@ -21,10 +26,21 @@ interface DailyCloseCardProps {
  * - Laba Bersih Kas & Snapshot Total Piutang Aktif
  */
 export function DailyCloseCard({ summary, shopName }: DailyCloseCardProps) {
+  const monthYearLabel = formatIsoMonthYearLabel(summary.end_date);
   const periodTitle =
     summary.period === "daily"
       ? `Tutup Kas · ${formatIsoDateLabel(summary.end_date)}`
-      : `Tutup Kas 7 Hari · ${formatIsoDateLabel(summary.start_date)} – ${formatIsoDateLabel(summary.end_date)}`;
+      : summary.period === "weekly"
+        ? `Tutup Kas 7 Hari · ${formatIsoDateLabel(summary.start_date)} – ${formatIsoDateLabel(summary.end_date)}`
+        : `Rekap ${monthYearLabel} · ${formatIsoDateLabel(summary.start_date)} – ${formatIsoDateLabel(summary.end_date)}`;
+
+  const showBreakdown =
+    (summary.period === "weekly" || summary.period === "monthly") &&
+    summary.daily_breakdown.length > 0;
+  const breakdownItems =
+    summary.period === "monthly"
+      ? [...summary.daily_breakdown].reverse()
+      : summary.daily_breakdown;
 
   return (
     <section
@@ -158,14 +174,21 @@ export function DailyCloseCard({ summary, shopName }: DailyCloseCardProps) {
         </div>
       </Link>
 
-      {/* Rincian harian khusus periode 7 Hari (vertikal, bebas scroll tabel horizontal) */}
-      {summary.period === "weekly" && summary.daily_breakdown.length > 0 && (
+      {/* Rincian harian untuk periode 7 Hari & Bulanan (vertikal, bebas scroll tabel horizontal) */}
+      {showBreakdown ? (
         <div className="border-t border-[#E5E7E2] bg-[#F7F8F6]/60 px-4 py-3.5 sm:px-5">
           <p className="mb-2.5 text-[11px] font-bold uppercase tracking-wider text-[#525B65]">
-            Rincian per Hari (7 Hari Terakhir)
+            {summary.period === "weekly"
+              ? "Rincian per Hari (7 Hari Terakhir)"
+              : `Rincian per Hari (${monthYearLabel} · ${summary.daily_breakdown.length} hari aktif)`}
           </p>
-          <div className="space-y-2">
-            {summary.daily_breakdown.map((day) => {
+          <div
+            data-lenis-prevent={breakdownItems.length > 7 ? "" : undefined}
+            className={`space-y-2 ${
+              breakdownItems.length > 7 ? "max-h-[360px] overflow-y-auto overscroll-contain pr-1" : ""
+            }`}
+          >
+            {breakdownItems.map((day) => {
               const totalIn = day.masuk_tunai + day.masuk_non_tunai;
               return (
                 <div
@@ -197,7 +220,11 @@ export function DailyCloseCard({ summary, shopName }: DailyCloseCardProps) {
             })}
           </div>
         </div>
-      )}
+      ) : summary.period === "monthly" ? (
+        <div className="border-t border-[#E5E7E2] bg-[#F7F8F6]/60 px-4 py-3.5 text-center text-xs text-[#525B65] sm:px-5">
+          Belum ada transaksi lunas tercatat pada {monthYearLabel}.
+        </div>
+      ) : null}
     </section>
   );
 }

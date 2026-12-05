@@ -1,16 +1,33 @@
 "use client";
 
-import { AlertCircle, LogOut, RefreshCw, Store } from "lucide-react";
+import {
+  AlertCircle,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  FileSpreadsheet,
+  Loader2,
+  LogOut,
+  RefreshCw,
+  Store,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { DailyCloseCard } from "@/components/DailyCloseCard";
 import { useDashboard } from "@/components/DashboardProvider";
 import { PriceCatalogManager } from "@/components/PriceCatalogManager";
 import { SplitWords } from "@/components/SplitWords";
-import { ApiError, getReportSummary } from "@/lib/api-client";
+import { ApiError, downloadReportExcel, getReportSummary } from "@/lib/api-client";
+import { currentMonthWIB, formatYearMonthLabel, shiftYearMonth } from "@/lib/format";
 import type { ReportPeriod, ReportSummary } from "@/lib/types";
 
 type LaporanTab = "tutup_kas" | "daftar_harga";
+
+const PERIOD_OPTIONS: Array<{ id: ReportPeriod; label: string }> = [
+  { id: "daily", label: "Hari Ini" },
+  { id: "weekly", label: "7 Hari" },
+  { id: "monthly", label: "Bulanan" },
+];
 
 export default function LaporanPage() {
   const {
@@ -20,46 +37,97 @@ export default function LaporanPage() {
     loadingSummary,
     refreshVersion,
     triggerRefresh,
+    showSmartToast,
     logout,
   } = useDashboard();
 
+  const currentMonth = currentMonthWIB();
+  const previousMonth = shiftYearMonth(currentMonth, -1);
+
   const [tab, setTab] = useState<LaporanTab>("tutup_kas");
   const [period, setPeriod] = useState<ReportPeriod>("daily");
-  const [weeklySummary, setWeeklySummary] = useState<ReportSummary | null>(null);
-  const [loadingWeekly, setLoadingWeekly] = useState(false);
+  const [selectedMonth, setSelectedMonth] = useState<string>(currentMonth);
+  const [remoteSummaries, setRemoteSummaries] = useState<Record<string, ReportSummary>>({});
+  const [loadingRemote, setLoadingRemote] = useState(false);
+  const [downloadingExcel, setDownloadingExcel] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadWeeklySummary = useCallback(async (signal?: AbortSignal) => {
-    setLoadingWeekly(true);
-    setError(null);
-    try {
-      const data = await getReportSummary("weekly", signal);
-      if (signal?.aborted) return;
-      setWeeklySummary(data);
-    } catch (err: unknown) {
-      if (signal?.aborted || (err instanceof DOMException && err.name === "AbortError")) return;
-      setError(err instanceof ApiError ? err.message : "Gagal memuat laporan Tutup Kas.");
-    } finally {
-      if (!signal?.aborted) {
-        setLoadingWeekly(false);
+  const remoteCacheKey = period === "monthly" ? `monthly:${selectedMonth}` : "weekly";
+
+  const loadRemoteSummary = useCallback(
+    async (
+      selectedPeriod: Exclude<ReportPeriod, "daily">,
+      targetMonth: string | undefined,
+      cacheKey: string,
+      signal?: AbortSignal,
+    ) => {
+      setLoadingRemote(true);
+      setError(null);
+      try {
+        const data = await getReportSummary(selectedPeriod, signal, targetMonth);
+        if (signal?.aborted) return;
+        setRemoteSummaries((prev) => ({ ...prev, [cacheKey]: data }));
+      } catch (err: unknown) {
+        if (signal?.aborted || (err instanceof DOMException && err.name === "AbortError")) return;
+        setError(err instanceof ApiError ? err.message : "Gagal memuat laporan Tutup Kas.");
+      } finally {
+        if (!signal?.aborted) {
+          setLoadingRemote(false);
+        }
       }
-    }
-  }, []);
+    },
+    [],
+  );
 
   useEffect(() => {
-    if (!shop || tab !== "tutup_kas" || period !== "weekly") return;
+    if (!shop || tab !== "tutup_kas" || period === "daily") return;
     const controller = new AbortController();
-    void loadWeeklySummary(controller.signal);
+    void loadRemoteSummary(
+      period,
+      period === "monthly" ? selectedMonth : undefined,
+      remoteCacheKey,
+      controller.signal,
+    );
     return () => controller.abort();
-  }, [shop, tab, period, loadWeeklySummary, refreshVersion]);
+  }, [shop, tab, period, selectedMonth, remoteCacheKey, loadRemoteSummary, refreshVersion]);
 
   // Untuk periode harian, pakai langsung dailySummary dari DashboardProvider (tanpa double-fetch).
-  const summary = period === "daily" ? dailySummary : weeklySummary;
-  const loading = period === "daily" ? loadingSummary : loadingWeekly;
+  const summary = period === "daily" ? dailySummary : (remoteSummaries[remoteCacheKey] ?? null);
+  const loading = period === "daily" ? loadingSummary : loadingRemote;
+
+  const isCurrentMonth = selectedMonth === currentMonth;
+  const isPreviousMonth = selectedMonth === previousMonth;
 
   const handleRefreshSummary = () => {
     setError(null);
     triggerRefresh();
+  };
+
+  const handleDownloadExcel = async () => {
+    if (downloadingExcel) return;
+    setDownloadingExcel(true);
+    setError(null);
+    try {
+      const targetMonth = period === "monthly" ? selectedMonth : undefined;
+      const { blob, filename } = await downloadReportExcel(period, targetMonth);
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+      showSmartToast({ message: `Excel diunduh · ${filename}` });
+    } catch (err: unknown) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "Gagal mengunduh file Excel laporan. Silakan coba lagi.",
+      );
+    } finally {
+      setDownloadingExcel(false);
+    }
   };
 
   return (
@@ -125,29 +193,135 @@ export default function LaporanPage() {
 
       {tab === "tutup_kas" ? (
         <div className="space-y-4">
-          {/* Pemilih Periode: Hari Ini vs 7 Hari */}
-          <div className="flex items-center gap-2">
+          {/* Pemilih Periode: Hari Ini | 7 Hari | Bulanan + Tombol Unduh Excel */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div
+              role="tablist"
+              aria-label="Pilih periode rekap Tutup Kas"
+              className="flex flex-wrap items-center gap-2"
+            >
+              {PERIOD_OPTIONS.map((opt) => {
+                const active = period === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setError(null);
+                      setPeriod(opt.id);
+                    }}
+                    className={`press-feedback min-h-[44px] rounded-full border px-4 text-xs font-bold transition-colors ${
+                      active
+                        ? "border-[#0F766E] bg-[#F0FDFA] text-[#0F766E]"
+                        : "border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65] hover:border-[#0F766E]/40 hover:text-[#111827]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
             <button
               type="button"
-              onClick={() => setPeriod("daily")}
-              className={`press-feedback min-h-[44px] rounded-full border px-4 text-xs font-bold ${period === "daily"
-                  ? "border-[#0F766E] bg-[#F0FDFA] text-[#0F766E]"
-                  : "border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65]"
-                }`}
+              disabled={downloadingExcel || (loading && !summary)}
+              onClick={handleDownloadExcel}
+              className="press-feedback inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[12px] border border-[#0F766E] bg-[#FFFFFF] px-3.5 text-xs font-bold text-[#0F766E] transition-colors hover:bg-[#0F766E] hover:text-[#FFFFFF] disabled:cursor-not-allowed disabled:opacity-55"
             >
-              Hari Ini
-            </button>
-            <button
-              type="button"
-              onClick={() => setPeriod("weekly")}
-              className={`press-feedback min-h-[44px] rounded-full border px-4 text-xs font-bold ${period === "weekly"
-                  ? "border-[#0F766E] bg-[#F0FDFA] text-[#0F766E]"
-                  : "border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65]"
-                }`}
-            >
-              7 Hari (Mingguan)
+              {downloadingExcel ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <FileSpreadsheet className="h-4 w-4" />
+              )}
+              <span>{downloadingExcel ? "Menyiapkan..." : "Unduh Excel"}</span>
             </button>
           </div>
+
+          {/* Navigasi Bulan (khusus mode Bulanan: Bulan Ini, Bulan Kemarin, & bulan-bulan sebelumnya) */}
+          {period === "monthly" && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 rounded-[14px] border border-[#E5E7E2] bg-[#FFFFFF] p-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setSelectedMonth((prev) => shiftYearMonth(prev, -1));
+                  }}
+                  aria-label="Bulan sebelumnya"
+                  className="press-feedback flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border border-[#E5E7E2] bg-[#FFFFFF] text-[#111827] hover:border-[#0F766E]/40 hover:bg-[#F0FDFA] hover:text-[#0F766E]"
+                >
+                  <ChevronLeft className="h-5 w-5" />
+                </button>
+
+                <div className="flex min-w-0 flex-wrap items-center justify-center gap-1.5 px-2 text-center">
+                  <Calendar className="h-4 w-4 shrink-0 text-[#0F766E]" />
+                  <span className="text-sm font-bold text-[#111827]">
+                    {formatYearMonthLabel(selectedMonth)}
+                  </span>
+                  {isCurrentMonth && (
+                    <span className="rounded-full bg-[#F0FDFA] px-2 py-0.5 text-[11px] font-semibold text-[#0F766E]">
+                      Bulan Ini
+                    </span>
+                  )}
+                  {isPreviousMonth && (
+                    <span className="rounded-full bg-[#F7F8F6] px-2 py-0.5 text-[11px] font-semibold text-[#525B65]">
+                      Bulan Kemarin
+                    </span>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={isCurrentMonth}
+                  onClick={() => {
+                    setError(null);
+                    setSelectedMonth((prev) => {
+                      const next = shiftYearMonth(prev, 1);
+                      return next > currentMonth ? currentMonth : next;
+                    });
+                  }}
+                  aria-label="Bulan berikutnya"
+                  className="press-feedback flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border border-[#E5E7E2] bg-[#FFFFFF] text-[#111827] hover:border-[#0F766E]/40 hover:bg-[#F0FDFA] hover:text-[#0F766E] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ChevronRight className="h-5 w-5" />
+                </button>
+              </div>
+
+              {/* Pintasan 1-ketuk antara Bulan Ini & Bulan Kemarin */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setSelectedMonth(currentMonth);
+                  }}
+                  className={`press-feedback min-h-[36px] rounded-[10px] border px-3 text-[11px] font-semibold transition-colors ${
+                    isCurrentMonth
+                      ? "border-[#0F766E]/40 bg-[#F0FDFA] text-[#0F766E]"
+                      : "border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65] hover:text-[#111827]"
+                  }`}
+                >
+                  Bulan Ini ({formatYearMonthLabel(currentMonth)})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setSelectedMonth(previousMonth);
+                  }}
+                  className={`press-feedback min-h-[36px] rounded-[10px] border px-3 text-[11px] font-semibold transition-colors ${
+                    isPreviousMonth
+                      ? "border-[#0F766E]/40 bg-[#F0FDFA] text-[#0F766E]"
+                      : "border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65] hover:text-[#111827]"
+                  }`}
+                >
+                  Bulan Kemarin ({formatYearMonthLabel(previousMonth)})
+                </button>
+              </div>
+            </div>
+          )}
 
           {error && (
             <div

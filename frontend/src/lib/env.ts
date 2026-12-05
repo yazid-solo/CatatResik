@@ -72,3 +72,34 @@ export function resolveAppOrigin(): string {
   if (typeof window !== "undefined") return window.location.origin;
   return "";
 }
+
+/**
+ * Resolusi origin request server/proxy Next.js yang aman untuk `NextResponse.redirect()`.
+ * Mencegah bug `next dev -H 0.0.0.0` di mana `request.nextUrl.origin` menjadi `http://0.0.0.0:3000`
+ * (yang ditolak browser Windows dengan `ERR_ADDRESS_INVALID`) dengan membaca `x-forwarded-host`/`host`.
+ */
+export function resolveRequestOrigin(request: { headers: Headers; nextUrl: URL }): string {
+  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const hostHeader = forwardedHost || request.headers.get("host")?.trim();
+
+  if (
+    hostHeader &&
+    !hostHeader.startsWith("0.0.0.0") &&
+    !hostHeader.startsWith("[::]") &&
+    /^[a-zA-Z0-9._:\-[\]]+$/.test(hostHeader)
+  ) {
+    const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+    const proto =
+      forwardedProto === "https" || forwardedProto === "http"
+        ? `${forwardedProto}:`
+        : request.nextUrl.protocol;
+    return `${proto}//${hostHeader}`;
+  }
+
+  if (request.nextUrl.hostname === "0.0.0.0" || request.nextUrl.hostname === "::") {
+    const port = request.nextUrl.port ? `:${request.nextUrl.port}` : "";
+    return `${request.nextUrl.protocol}//localhost${port}`;
+  }
+
+  return request.nextUrl.origin;
+}
