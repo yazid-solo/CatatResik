@@ -194,18 +194,22 @@ export default function LaporanPage() {
               type="button"
               onClick={handleRefreshSummary}
               aria-label="Muat ulang laporan Tutup Kas"
-              className="press-feedback flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65] hover:border-[#0F766E]/35 hover:text-[#0F766E]"
+              className="glassy-pill group press-feedback flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#525B65] hover:text-[#0F766E]"
             >
-              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+              <RefreshCw
+                className={`h-4 w-4 transition-transform duration-300 ${
+                  loading ? "animate-spin text-[#0F766E]" : "group-hover:rotate-45"
+                }`}
+              />
             </button>
           )}
         </div>
 
-        {/* Segmented Switch Besar: Tutup Kas | Daftar Harga (geser halus layoutId) */}
+        {/* Segmented Switch Glassmorphism: Tutup Kas | Daftar Harga (aksen pendaran & geser spring) */}
         <div
           role="tablist"
           aria-label="Pilih Tutup Kas atau Daftar Harga"
-          className="grid grid-cols-2 rounded-[14px] border border-[#E5E7E2] bg-[#F7F8F6] p-1"
+          className="glassy-tab-track grid grid-cols-2 rounded-full p-1.5"
         >
           {(
             [
@@ -221,7 +225,7 @@ export default function LaporanPage() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setTab(item.id)}
-                className={`relative min-h-[46px] cursor-pointer rounded-[10px] text-sm font-bold transition-colors ${
+                className={`press-feedback relative min-h-[44px] cursor-pointer rounded-full text-sm font-bold transition-colors duration-200 ${
                   active ? "text-[#FFFFFF]" : "text-[#525B65] hover:text-[#111827]"
                 }`}
               >
@@ -230,10 +234,18 @@ export default function LaporanPage() {
                     layoutId="laporan-main-tab"
                     transition={SPRING_TAB}
                     aria-hidden="true"
-                    className="absolute inset-0 rounded-[10px] bg-[#0F766E]"
+                    className="glassy-tab-active-solid-teal absolute inset-0 rounded-full"
                   />
                 )}
-                <span className="relative z-10">{item.label}</span>
+                <span className="relative z-10 inline-flex items-center justify-center gap-2">
+                  <span
+                    aria-hidden="true"
+                    className={`h-1.5 w-1.5 rounded-full bg-[#99F6E4] shadow-[0_0_8px_rgba(153,246,228,0.95)] transition-all duration-200 ${
+                      active ? "scale-100 opacity-100" : "scale-0 opacity-0"
+                    }`}
+                  />
+                  <span>{item.label}</span>
+                </span>
               </button>
             );
           })}
@@ -251,12 +263,12 @@ export default function LaporanPage() {
           transition={CONTENT_TRANSITION}
           className="space-y-4"
         >
-          {/* Pemilih Periode: Hari Ini | 7 Hari | Bulanan + Tombol Unduh Excel */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* Pemilih Periode Glassmorphism: Hari Ini | 7 Hari | Bulanan + Tombol Unduh Excel */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div
               role="tablist"
               aria-label="Pilih periode rekap Tutup Kas"
-              className="flex flex-wrap items-center gap-2"
+              className="glassy-tab-track inline-flex flex-wrap items-center gap-0.5 rounded-full p-1"
             >
               {PERIOD_OPTIONS.map((opt) => {
                 const active = period === opt.id;
@@ -270,10 +282,8 @@ export default function LaporanPage() {
                       setError(null);
                       setPeriod(opt.id);
                     }}
-                    className={`press-feedback relative min-h-[44px] rounded-full border px-4 text-xs font-bold transition-colors ${
-                      active
-                        ? "border-transparent text-[#0F766E]"
-                        : "border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65] hover:border-[#0F766E]/40 hover:text-[#111827]"
+                    className={`press-feedback relative min-h-[38px] cursor-pointer rounded-full px-4 text-xs font-bold transition-colors duration-200 ${
+                      active ? "text-[#0F766E]" : "text-[#525B65] hover:text-[#111827]"
                     }`}
                   >
                     {active && (
@@ -281,10 +291,16 @@ export default function LaporanPage() {
                         layoutId="laporan-period-pill"
                         transition={SPRING_TAB}
                         aria-hidden="true"
-                        className="absolute inset-0 rounded-full border border-[#0F766E] bg-[#F0FDFA]"
+                        className="glassy-tab-active-teal absolute inset-0 rounded-full"
                       />
                     )}
-                    <span className="relative z-10">{opt.label}</span>
+                    <span className="relative z-10 whitespace-nowrap">{opt.label}</span>
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute bottom-[3px] left-1/2 z-10 h-[2.5px] w-5 -translate-x-1/2 rounded-full bg-[#14B8A6] shadow-[0_0_7px_rgba(20,184,166,0.9)] transition-all duration-200 ${
+                        active ? "scale-x-100 opacity-100" : "scale-x-0 opacity-0"
+                      }`}
+                    />
                   </button>
                 );
               })}
@@ -294,7 +310,7 @@ export default function LaporanPage() {
               type="button"
               disabled={downloadingExcel || (loading && !summary)}
               onClick={handleDownloadExcel}
-              className="press-feedback inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[12px] border border-[#0F766E] bg-[#FFFFFF] px-3.5 text-xs font-bold text-[#0F766E] transition-colors hover:bg-[#0F766E] hover:text-[#FFFFFF] disabled:cursor-not-allowed disabled:opacity-55"
+              className="glassy-pill press-feedback inline-flex min-h-[42px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-bold text-[#0F766E] hover:text-[#115E59] disabled:cursor-not-allowed disabled:opacity-55"
             >
               {downloadingExcel ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -316,7 +332,7 @@ export default function LaporanPage() {
               transition={EXPAND_TRANSITION}
               className="space-y-2 overflow-hidden"
             >
-              <div className="flex items-center justify-between gap-2 rounded-[14px] border border-[#E5E7E2] bg-[#FFFFFF] p-1.5">
+              <div className="glassy-tab-track flex items-center justify-between gap-2 rounded-full p-1.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -324,7 +340,7 @@ export default function LaporanPage() {
                     setSelectedMonth((prev) => shiftYearMonth(prev, -1));
                   }}
                   aria-label="Bulan sebelumnya"
-                  className="press-feedback flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border border-[#E5E7E2] bg-[#FFFFFF] text-[#111827] hover:border-[#0F766E]/40 hover:bg-[#F0FDFA] hover:text-[#0F766E]"
+                  className="glassy-pill press-feedback flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#111827] hover:text-[#0F766E]"
                 >
                   <ChevronLeft className="h-5 w-5" />
                 </button>
@@ -335,12 +351,12 @@ export default function LaporanPage() {
                     {formatYearMonthLabel(selectedMonth)}
                   </span>
                   {isCurrentMonth && (
-                    <span className="rounded-full bg-[#F0FDFA] px-2 py-0.5 text-[11px] font-semibold text-[#0F766E]">
+                    <span className="rounded-full border border-[#0F766E]/20 bg-[#F0FDFA] px-2.5 py-0.5 text-[11px] font-semibold text-[#0F766E]">
                       Bulan Ini
                     </span>
                   )}
                   {isPreviousMonth && (
-                    <span className="rounded-full bg-[#F7F8F6] px-2 py-0.5 text-[11px] font-semibold text-[#525B65]">
+                    <span className="rounded-full border border-[#E5E7E2] bg-[#FFFFFF] px-2.5 py-0.5 text-[11px] font-semibold text-[#525B65]">
                       Bulan Kemarin
                     </span>
                   )}
@@ -357,7 +373,7 @@ export default function LaporanPage() {
                     });
                   }}
                   aria-label="Bulan berikutnya"
-                  className="press-feedback flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border border-[#E5E7E2] bg-[#FFFFFF] text-[#111827] hover:border-[#0F766E]/40 hover:bg-[#F0FDFA] hover:text-[#0F766E] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="glassy-pill press-feedback flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#111827] hover:text-[#0F766E] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <ChevronRight className="h-5 w-5" />
                 </button>
@@ -371,10 +387,10 @@ export default function LaporanPage() {
                     setError(null);
                     setSelectedMonth(currentMonth);
                   }}
-                  className={`press-feedback min-h-[36px] rounded-[10px] border px-3 text-[11px] font-semibold transition-colors ${
+                  className={`press-feedback min-h-[36px] cursor-pointer rounded-full px-3.5 text-[11px] font-semibold transition-all duration-200 ${
                     isCurrentMonth
-                      ? "border-[#0F766E]/40 bg-[#F0FDFA] text-[#0F766E]"
-                      : "border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65] hover:text-[#111827]"
+                      ? "glassy-tab-active-teal text-[#0F766E]"
+                      : "glassy-pill text-[#525B65] hover:text-[#111827]"
                   }`}
                 >
                   Bulan Ini ({formatYearMonthLabel(currentMonth)})
@@ -385,10 +401,10 @@ export default function LaporanPage() {
                     setError(null);
                     setSelectedMonth(previousMonth);
                   }}
-                  className={`press-feedback min-h-[36px] rounded-[10px] border px-3 text-[11px] font-semibold transition-colors ${
+                  className={`press-feedback min-h-[36px] cursor-pointer rounded-full px-3.5 text-[11px] font-semibold transition-all duration-200 ${
                     isPreviousMonth
-                      ? "border-[#0F766E]/40 bg-[#F0FDFA] text-[#0F766E]"
-                      : "border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65] hover:text-[#111827]"
+                      ? "glassy-tab-active-teal text-[#0F766E]"
+                      : "glassy-pill text-[#525B65] hover:text-[#111827]"
                   }`}
                 >
                   Bulan Kemarin ({formatYearMonthLabel(previousMonth)})
@@ -445,9 +461,9 @@ export default function LaporanPage() {
             <button
               type="button"
               onClick={logout}
-              className="press-feedback inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] px-3.5 text-xs font-semibold text-[#B91C1C] hover:border-[#B91C1C]/40 hover:bg-[#FEE2E2]/40"
+              className="glassy-pill-danger group press-feedback inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-semibold text-[#B91C1C]"
             >
-              <LogOut className="h-4 w-4" />
+              <LogOut className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
               <span>Keluar Akun</span>
             </button>
           </section>

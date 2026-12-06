@@ -242,31 +242,40 @@ export default function TunggakanPage() {
             type="button"
             onClick={triggerRefresh}
             aria-label="Muat ulang daftar tunggakan"
-            className="press-feedback flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65] hover:border-[#0F766E]/35 hover:text-[#0F766E]"
+            className="glassy-pill group press-feedback flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#525B65] hover:text-[#0F766E]"
           >
-            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw
+              className={`h-4 w-4 transition-transform duration-300 ${
+                loading ? "animate-spin text-[#0F766E]" : "group-hover:rotate-45"
+              }`}
+            />
           </button>
         </div>
 
-        {/* 3 Filter Pill Independen dengan transisi aktif geser halus (layoutId) */}
+        {/* 3 Filter Pill Glassmorphism Independen dengan pendaran semantik & transisi spring */}
         <div
           role="tablist"
           aria-label="Filter status tunggakan dan cucian"
-          className="flex flex-wrap gap-2"
+          className="glassy-tab-track inline-flex max-w-full flex-wrap gap-1 rounded-[22px] p-1 sm:rounded-full"
         >
           {FILTERS.map((filter) => {
             const active = activeFilter === filter.id;
             const isOverduePill = filter.id === "stale_unpicked";
-            const activePillSurface = isOverduePill
-              ? "border-[#B91C1C] bg-[#FEE2E2]"
+            const activePillClass = isOverduePill
+              ? "glassy-tab-active-crimson"
               : filter.id === "unpaid"
-                ? "border-[#B45309] bg-[#FEF3C7]"
-                : "border-[#0F766E] bg-[#0F766E]";
+                ? "glassy-tab-active-amber"
+                : "glassy-tab-active-solid-teal";
             const activeTextClass = isOverduePill
               ? "text-[#B91C1C]"
               : filter.id === "unpaid"
                 ? "text-[#B45309]"
                 : "text-[#FFFFFF]";
+            const glowBarClass = isOverduePill
+              ? "bg-[#DC2626] shadow-[0_0_7px_rgba(220,38,38,0.85)]"
+              : filter.id === "unpaid"
+                ? "bg-[#D97706] shadow-[0_0_7px_rgba(217,119,6,0.85)]"
+                : "bg-[#99F6E4] shadow-[0_0_8px_rgba(153,246,228,0.95)]";
             return (
               <button
                 key={filter.id}
@@ -277,10 +286,8 @@ export default function TunggakanPage() {
                   setActionError(null);
                   setActiveFilter(filter.id);
                 }}
-                className={`press-feedback relative min-h-[44px] cursor-pointer rounded-full border px-4 text-xs font-bold transition-colors ${
-                  active
-                    ? `border-transparent ${activeTextClass}`
-                    : "border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65] hover:border-[#0F766E]/40 hover:text-[#111827]"
+                className={`press-feedback relative inline-flex min-h-[40px] cursor-pointer items-center justify-center rounded-full px-4 text-xs font-bold transition-colors duration-200 ${
+                  active ? activeTextClass : "text-[#525B65] hover:text-[#111827]"
                 }`}
               >
                 {active && (
@@ -288,10 +295,16 @@ export default function TunggakanPage() {
                     layoutId="tunggakan-filter-pill"
                     transition={SPRING_TAB}
                     aria-hidden="true"
-                    className={`absolute inset-0 rounded-full border ${activePillSurface}`}
+                    className={`absolute inset-0 rounded-full ${activePillClass}`}
                   />
                 )}
                 <span className="relative z-10 whitespace-nowrap">{filter.label}</span>
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute bottom-[3px] left-1/2 z-10 h-[2.5px] w-6 -translate-x-1/2 rounded-full transition-all duration-200 ${
+                    active ? `${glowBarClass} scale-x-100 opacity-100` : "scale-x-0 opacity-0"
+                  }`}
+                />
               </button>
             );
           })}
@@ -301,7 +314,7 @@ export default function TunggakanPage() {
         <div className="relative">
           <Search
             aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#525B65]"
+            className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-[#525B65]"
           />
           <input
             type="search"
@@ -310,14 +323,14 @@ export default function TunggakanPage() {
             maxLength={100}
             placeholder="Cari nama pelanggan, #CR-001, atau no. WA..."
             aria-label="Cari daftar tunggakan dan status cucian"
-            className="min-h-[44px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#F7F8F6]/65 pr-10 pl-10 text-xs text-[#111827] placeholder:text-[#525B65]/80 transition-colors focus:border-[#0F766E] focus:bg-[#FFFFFF] focus:outline-none sm:text-sm"
+            className="glassy-search-input min-h-[44px] w-full rounded-full pr-10 pl-10.5 text-xs text-[#111827] placeholder:text-[#525B65]/80 sm:text-sm"
           />
           {searchInput && (
             <button
               type="button"
               onClick={() => setSearchInput("")}
               aria-label="Hapus pencarian"
-              className="absolute top-1/2 right-2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-[8px] text-[#525B65] hover:bg-[#E5E7E2]/60 hover:text-[#111827]"
+              className="absolute top-1/2 right-2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-[#525B65] hover:bg-[#0F766E]/10 hover:text-[#111827]"
             >
               <X className="h-4 w-4" />
             </button>

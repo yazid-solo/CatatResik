@@ -73,7 +73,7 @@ export function TodaySummaryCard({
           <div
             role="tablist"
             aria-label="Pilih cakupan ringkasan kas"
-            className="inline-flex shrink-0 rounded-[9px] border border-[#E5E7E2] bg-[#F7F8F6] p-0.5"
+            className="glassy-tab-track inline-flex shrink-0 rounded-full p-1"
           >
             {(
               [
@@ -89,7 +89,7 @@ export function TodaySummaryCard({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setScope(opt.id)}
-                  className={`relative min-h-[28px] rounded-[7px] px-2.5 text-[11px] font-semibold transition-colors ${
+                  className={`press-feedback relative min-h-[30px] cursor-pointer rounded-full px-3 text-[11px] font-semibold transition-colors duration-200 ${
                     active ? "text-[#0F766E]" : "text-[#525B65] hover:text-[#111827]"
                   }`}
                 >
@@ -98,10 +98,16 @@ export function TodaySummaryCard({
                       layoutId={`summary-pill-${pillId}`}
                       transition={SPRING_TAB}
                       aria-hidden="true"
-                      className="absolute inset-0 rounded-[7px] bg-[#FFFFFF] shadow-2xs"
+                      className="glassy-tab-active-teal absolute inset-0 rounded-full"
                     />
                   )}
                   <span className="relative z-10">{opt.label}</span>
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute bottom-[2.5px] left-1/2 z-10 h-[2px] w-4 -translate-x-1/2 rounded-full bg-[#14B8A6] shadow-[0_0_6px_rgba(20,184,166,0.9)] transition-all duration-200 ${
+                      active ? "scale-x-100 opacity-100" : "scale-x-0 opacity-0"
+                    }`}
+                  />
                 </button>
               );
             })}

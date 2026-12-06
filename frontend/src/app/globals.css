@@ -213,6 +213,164 @@ html.lenis body {
   }
 }
 
+/* Kapsul kaca kristal seragam untuk identitas toko, tombol aksi header, & kontrol interaktif */
+.glassy-pill {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(247, 250, 249, 0.84) 100%
+  );
+  border: 1px solid rgba(15, 118, 110, 0.14);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  box-shadow:
+    0 6px 18px -10px rgba(15, 118, 110, 0.18),
+    0 1px 3px rgba(17, 24, 39, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  transition:
+    border-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 200ms ease,
+    color 180ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .glassy-pill:hover {
+    border-color: rgba(15, 118, 110, 0.32);
+    box-shadow:
+      0 10px 24px -12px rgba(15, 118, 110, 0.28),
+      0 2px 6px -2px rgba(20, 184, 166, 0.14),
+      inset 0 1px 0 rgba(255, 255, 255, 1);
+  }
+}
+
+/* Varian kapsul aksi berbahaya halus (tombol Keluar) dengan pendaran rose lembut saat hover */
+.glassy-pill-danger {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(247, 248, 246, 0.86) 100%
+  );
+  border: 1px solid rgba(229, 231, 226, 0.95);
+  backdrop-filter: blur(14px) saturate(145%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
+  box-shadow:
+    0 6px 16px -10px rgba(17, 24, 39, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  transition:
+    border-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 200ms ease,
+    color 180ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .glassy-pill-danger:hover {
+    background: linear-gradient(
+      180deg,
+      rgba(255, 245, 246, 0.96) 0%,
+      rgba(254, 226, 226, 0.72) 100%
+    );
+    border-color: rgba(190, 18, 60, 0.3);
+    box-shadow:
+      0 10px 22px -12px rgba(190, 18, 60, 0.26),
+      0 2px 6px -2px rgba(190, 18, 60, 0.12),
+      inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  }
+}
+
+/* Track wadah segmented tab bergaya frosted glass halus (tanpa konflik transform JS layoutId) */
+.glassy-tab-track {
+  background: linear-gradient(
+    180deg,
+    rgba(244, 247, 246, 0.92) 0%,
+    rgba(240, 253, 250, 0.62) 100%
+  );
+  border: 1px solid rgba(15, 118, 110, 0.13);
+  backdrop-filter: blur(12px) saturate(145%);
+  -webkit-backdrop-filter: blur(12px) saturate(145%);
+  box-shadow:
+    inset 0 1px 2px rgba(15, 118, 110, 0.06),
+    0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* Indikator pil aktif berpendar lembut (teal default, amber untuk Belum Bayar, rose untuk >3 Hari) */
+.glassy-tab-active-teal {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.98) 0%,
+    rgba(240, 253, 250, 0.94) 100%
+  );
+  border: 1px solid rgba(15, 118, 110, 0.24);
+  box-shadow:
+    0 6px 16px -8px rgba(15, 118, 110, 0.34),
+    0 1px 3px rgba(15, 118, 110, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    inset 0 -2px 6px -3px rgba(20, 184, 166, 0.34);
+}
+
+.glassy-tab-active-solid-teal {
+  background: linear-gradient(180deg, #118279 0%, #0F766E 100%);
+  border: 1px solid rgba(94, 234, 212, 0.38);
+  box-shadow:
+    0 8px 20px -8px rgba(15, 118, 110, 0.52),
+    0 2px 6px -2px rgba(20, 184, 166, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 0 -2px 8px -2px rgba(94, 234, 212, 0.38);
+}
+
+.glassy-tab-active-amber {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 251, 235, 0.98) 0%,
+    rgba(254, 243, 199, 0.92) 100%
+  );
+  border: 1px solid rgba(180, 83, 9, 0.32);
+  box-shadow:
+    0 6px 16px -8px rgba(180, 83, 9, 0.32),
+    0 1px 3px rgba(180, 83, 9, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -2px 6px -3px rgba(245, 158, 11, 0.36);
+}
+
+.glassy-tab-active-crimson {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 241, 242, 0.98) 0%,
+    rgba(254, 226, 226, 0.92) 100%
+  );
+  border: 1px solid rgba(185, 28, 28, 0.3);
+  box-shadow:
+    0 6px 16px -8px rgba(185, 28, 28, 0.3),
+    0 1px 3px rgba(185, 28, 28, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -2px 6px -3px rgba(239, 68, 68, 0.32);
+}
+
+/* Input pencarian bergaya frosted glass halus dengan halo fokus teal lembut */
+.glassy-search-input {
+  background: linear-gradient(
+    180deg,
+    rgba(247, 250, 249, 0.88) 0%,
+    rgba(255, 255, 255, 0.82) 100%
+  );
+  border: 1px solid rgba(15, 118, 110, 0.14);
+  box-shadow: inset 0 1px 2px rgba(17, 24, 39, 0.03);
+  transition:
+    border-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 200ms ease;
+}
+
+.glassy-search-input:focus {
+  background: #FFFFFF;
+  border-color: rgba(15, 118, 110, 0.55);
+  box-shadow:
+    0 0 0 3px rgba(20, 184, 166, 0.14),
+    0 8px 20px -12px rgba(15, 118, 110, 0.24);
+  outline: none;
+}
+
 /* Garis fokus aksesibel */
 button:focus-visible,
 a:focus-visible,
@@ -630,6 +788,9 @@ textarea:focus-visible {
   .ledger-card-lift,
   .glassy-nav-shell,
   .glassy-nav-sheen,
+  .glassy-pill,
+  .glassy-pill-danger,
+  .glassy-search-input,
   .press-feedback,
   .auth-glass-shell,
   .auth-brand-plaque,

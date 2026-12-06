@@ -662,24 +662,26 @@ export function PriceCatalogManager({ shopId, onCatalogChanged }: PriceCatalogMa
                 {/* Jenis Harga: Tetap vs Rentang */}
                 <div>
                   <p className="mb-1 block text-xs font-semibold text-[#111827]">Tipe Harga</p>
-                  <div className="grid grid-cols-2 gap-1.5 rounded-[12px] border border-[#E5E7E2] bg-[#F7F8F6] p-1">
+                  <div className="glassy-tab-track grid grid-cols-2 gap-1 rounded-full p-1">
                     <button
                       type="button"
                       onClick={() => setForm((f) => ({ ...f, pricing_type: "fixed" }))}
-                      className={`min-h-[42px] rounded-[9px] text-xs font-semibold ${form.pricing_type === "fixed"
-                          ? "bg-[#FFFFFF] text-[#0F766E] shadow-xs"
-                          : "text-[#525B65]"
-                        }`}
+                      className={`press-feedback min-h-[40px] cursor-pointer rounded-full text-xs font-semibold transition-all duration-200 ${
+                        form.pricing_type === "fixed"
+                          ? "glassy-tab-active-teal text-[#0F766E]"
+                          : "text-[#525B65] hover:text-[#111827]"
+                      }`}
                     >
                       Harga Tetap
                     </button>
                     <button
                       type="button"
                       onClick={() => setForm((f) => ({ ...f, pricing_type: "range" }))}
-                      className={`min-h-[42px] rounded-[9px] text-xs font-semibold ${form.pricing_type === "range"
-                          ? "bg-[#FFFFFF] text-[#0F766E] shadow-xs"
-                          : "text-[#525B65]"
-                        }`}
+                      className={`press-feedback min-h-[40px] cursor-pointer rounded-full text-xs font-semibold transition-all duration-200 ${
+                        form.pricing_type === "range"
+                          ? "glassy-tab-active-teal text-[#0F766E]"
+                          : "text-[#525B65] hover:text-[#111827]"
+                      }`}
                     >
                       Harga Rentang
                     </button>

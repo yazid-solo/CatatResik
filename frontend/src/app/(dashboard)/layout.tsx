@@ -112,22 +112,34 @@ function DashboardShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-dvh flex-col bg-[#F7F8F6] text-[#111827]">
-      {/* Header Atas Frosted — sejajar lurus 100% dengan konten utama di semua ukuran layar */}
+      {/* Header Atas Frosted — 3 kapsul kaca kristal serasi dari kiri hingga kanan */}
       <header className="ledger-header sticky top-0 z-30">
         <div
-          className={`${SHELL_CONTAINER_CLASS} flex h-[68px] items-center justify-between gap-3 lg:h-[72px]`}
+          className={`${SHELL_CONTAINER_CLASS} flex h-[70px] items-center justify-between gap-2.5 lg:h-[76px] lg:gap-4`}
         >
-          <Link href="/" className="group flex min-w-0 items-center gap-2.5">
+          <Link
+            href="/"
+            className="glassy-pill press-feedback group flex min-w-0 items-center gap-2 rounded-full py-1 pr-3.5 pl-1.5 sm:gap-2.5 sm:pr-4 sm:pl-2"
+          >
             <BrandMark
-              size={50}
-              className="shrink-0 transition-transform duration-200 group-hover:scale-[1.03]"
+              size={44}
+              className="shrink-0 transition-transform duration-200 group-hover:scale-[1.04]"
             />
-            <span aria-hidden="true" className="hidden h-7 w-px shrink-0 bg-[#E5E7E2] sm:block" />
+            <span
+              aria-hidden="true"
+              className="hidden h-7 w-px shrink-0 bg-gradient-to-b from-transparent via-[#0F766E]/25 to-transparent sm:block"
+            />
             <div className="min-w-0">
-              <p className="truncate text-sm font-bold leading-tight text-[#111827] sm:text-[15px]">
+              <p className="truncate text-[13px] font-bold leading-tight text-[#111827] transition-colors duration-200 group-hover:text-[#0F766E] sm:text-[14.5px]">
                 {shop?.shop_name || "CatatResik"}
               </p>
-              <p className="truncate text-[11px] font-medium text-[#525B65]">{todayLabel}</p>
+              <p className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] font-medium text-[#525B65]">
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[#14B8A6] shadow-[0_0_6px_rgba(20,184,166,0.9)]"
+                />
+                <span className="truncate">{todayLabel}</span>
+              </p>
             </div>
           </Link>
 
@@ -141,20 +153,24 @@ function DashboardShell({ children }: { children: ReactNode }) {
             />
           </div>
 
-          {/* Pintasan kanan: Mobile/Tablet -> Tutup Kas; Desktop -> Keluar */}
+          {/* Pintasan kanan kaca kristal: Mobile/Tablet -> Tutup Kas; Desktop -> Keluar */}
           <div className="flex shrink-0 items-center gap-2">
             <Link
               href="/laporan"
-              className="press-feedback inline-flex min-h-[40px] items-center rounded-[10px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#0F766E] transition-colors duration-200 hover:border-[#0F766E]/35 hover:bg-[#F0FDFA] lg:hidden"
+              className="glassy-pill press-feedback inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-[#0F766E] lg:hidden"
             >
-              Tutup Kas
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 rounded-full bg-[#14B8A6] shadow-[0_0_6px_rgba(20,184,166,0.9)]"
+              />
+              <span>Tutup Kas</span>
             </Link>
             <button
               type="button"
               onClick={logout}
-              className="press-feedback hidden min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] px-3.5 text-xs font-semibold text-[#525B65] hover:border-[#0F766E]/35 hover:bg-[#F7F8F6] hover:text-[#111827] lg:inline-flex"
+              className="glassy-pill-danger group press-feedback hidden h-[46px] cursor-pointer items-center gap-2 rounded-full px-4 text-[13px] font-semibold text-[#525B65] hover:text-[#BE123C] lg:inline-flex"
             >
-              <LogOut className="h-4 w-4" />
+              <LogOut className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
               <span>Keluar</span>
             </button>
           </div>

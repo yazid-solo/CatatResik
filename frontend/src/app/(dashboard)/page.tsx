@@ -266,7 +266,7 @@ export default function CatatPage() {
               <div
                 role="tablist"
                 aria-label="Filter riwayat catatan"
-                className="inline-flex max-w-full rounded-[12px] border border-[#E5E7E2] bg-[#F7F8F6] p-0.5"
+                className="glassy-tab-track inline-flex max-w-full rounded-full p-1"
               >
                 {(
                   [
@@ -283,7 +283,7 @@ export default function CatatPage() {
                       role="tab"
                       aria-selected={active}
                       onClick={() => setScope(opt.id)}
-                      className={`relative inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-[9px] px-2.5 text-xs font-semibold transition-colors sm:px-3 ${
+                      className={`press-feedback relative inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold transition-colors duration-200 sm:px-3.5 ${
                         active ? "text-[#0F766E]" : "text-[#525B65] hover:text-[#111827]"
                       }`}
                     >
@@ -292,11 +292,23 @@ export default function CatatPage() {
                           layoutId="catat-scope-pill"
                           transition={SPRING_TAB}
                           aria-hidden="true"
-                          className="absolute inset-0 rounded-[9px] bg-[#FFFFFF] shadow-2xs ring-1 ring-[#0F766E]/15"
+                          className="glassy-tab-active-teal absolute inset-0 rounded-full"
                         />
                       )}
-                      {opt.icon && <Camera className="relative z-10 h-3.5 w-3.5" />}
+                      {opt.icon && (
+                        <Camera
+                          className={`relative z-10 h-3.5 w-3.5 transition-colors duration-200 ${
+                            active ? "text-[#0F766E]" : "text-[#525B65]"
+                          }`}
+                        />
+                      )}
                       <span className="relative z-10 whitespace-nowrap">{opt.label}</span>
+                      <span
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute bottom-[3px] left-1/2 z-10 h-[2.5px] w-5 -translate-x-1/2 rounded-full bg-[#14B8A6] shadow-[0_0_7px_rgba(20,184,166,0.9)] transition-all duration-200 ${
+                          active ? "scale-x-100 opacity-100" : "scale-x-0 opacity-0"
+                        }`}
+                      />
                     </button>
                   );
                 })}
@@ -306,9 +318,13 @@ export default function CatatPage() {
                 type="button"
                 onClick={handleManualRefresh}
                 aria-label="Muat ulang daftar transaksi"
-                className="press-feedback flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-[11px] border border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65] hover:border-[#0F766E]/35 hover:text-[#0F766E]"
+                className="glassy-pill group press-feedback flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#525B65] hover:text-[#0F766E]"
               >
-                <RefreshCw className={`h-4 w-4 ${loadingList ? "animate-spin" : ""}`} />
+                <RefreshCw
+                  className={`h-4 w-4 transition-transform duration-300 ${
+                    loadingList ? "animate-spin text-[#0F766E]" : "group-hover:rotate-45"
+                  }`}
+                />
               </button>
             </div>
           </div>
@@ -317,7 +333,7 @@ export default function CatatPage() {
           <div className="relative">
             <Search
               aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#525B65]"
+              className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-[#525B65]"
             />
             <input
               type="search"
@@ -326,14 +342,14 @@ export default function CatatPage() {
               maxLength={100}
               placeholder="Cari nama pelanggan, #CR-001, no. WA, atau struk..."
               aria-label="Cari transaksi dan arsip bukti foto"
-              className="min-h-[44px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#F7F8F6]/65 pr-10 pl-10 text-xs text-[#111827] placeholder:text-[#525B65]/80 transition-colors focus:border-[#0F766E] focus:bg-[#FFFFFF] focus:outline-none sm:text-sm"
+              className="glassy-search-input min-h-[44px] w-full rounded-full pr-10 pl-10.5 text-xs text-[#111827] placeholder:text-[#525B65]/80 sm:text-sm"
             />
             {searchInput && (
               <button
                 type="button"
                 onClick={() => setSearchInput("")}
                 aria-label="Hapus kata pencarian"
-                className="absolute top-1/2 right-2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-[8px] text-[#525B65] hover:bg-[#E5E7E2]/60 hover:text-[#111827]"
+                className="absolute top-1/2 right-2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-[#525B65] hover:bg-[#0F766E]/10 hover:text-[#111827]"
               >
                 <X className="h-4 w-4" />
               </button>
