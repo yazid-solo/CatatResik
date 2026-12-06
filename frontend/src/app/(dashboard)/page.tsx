@@ -442,7 +442,7 @@ export default function CatatPage() {
       {/* Sticky Action Dock Mobile (<768px) — mengapung selaras di atas Glassy Bottom Nav untuk jangkauan 1 tangan */}
       <div
         className="pointer-events-none fixed inset-x-0 z-20 px-3 md:hidden"
-        style={{ bottom: "calc(82px + env(safe-area-inset-bottom, 0px))" }}
+        style={{ bottom: "calc(84px + env(safe-area-inset-bottom, 0px))" }}
       >
         <div className="pointer-events-auto mx-auto max-w-lg space-y-2 rounded-[18px] border border-[#E5E7E2]/90 bg-[#FFFFFF]/92 p-2 shadow-[0_12px_28px_-14px_rgba(17,24,39,0.22)] backdrop-blur-md">
           {/* Progres AI Transparan Mobile + Tombol Batal */}
