@@ -6,14 +6,10 @@
  * dan efek hover lift dikhususkan bagi perangkat pointer (mouse/trackpad) agar layar sentuh HP tetap bersih.
  */
 
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 export const EASE_OUT_EXPO = [0.22, 1, 0.36, 1] as const;
 export const EASE_OUT_QUART = [0.16, 1, 0.3, 1] as const;
-
-/** Safe `useLayoutEffect` untuk persiapan GSAP sebelum paint pertama (anti-flicker 1 frame). */
-export const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 /** Transisi halaman halus tanpa lonjakan layout atau blokir `position: fixed`. */
 export const PAGE_TRANSITION = {

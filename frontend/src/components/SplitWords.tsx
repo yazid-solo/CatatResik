@@ -2,11 +2,11 @@
 
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { useRef } from "react";
-
-import { useIsomorphicLayoutEffect } from "@/lib/motion-presets";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 gsap.registerPlugin(ScrollTrigger);
+
+const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 type HeadingTag = "h1" | "h2" | "h3" | "p" | "span";
 
@@ -39,7 +39,7 @@ export function SplitWords({
   const containerRef = useRef<HTMLElement | null>(null);
   const words = text.trim().split(/\s+/).filter(Boolean);
 
-  useIsomorphicLayoutEffect(() => {
+  useIsoLayoutEffect(() => {
     const el = containerRef.current;
     if (!el || words.length === 0) return;
 

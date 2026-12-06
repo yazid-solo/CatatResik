@@ -2,11 +2,11 @@
 
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { useRef, type ReactNode } from "react";
-
-import { useIsomorphicLayoutEffect } from "@/lib/motion-presets";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 
 gsap.registerPlugin(ScrollTrigger);
+
+const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 interface RevealSequenceProps {
   children: ReactNode;
@@ -44,7 +44,7 @@ export function RevealSequence({
 }: RevealSequenceProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
 
-  useIsomorphicLayoutEffect(() => {
+  useIsoLayoutEffect(() => {
     const el = containerRef.current;
     if (!el) return;
 
