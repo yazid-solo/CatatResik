@@ -166,24 +166,14 @@ function DashboardShell({ children }: { children: ReactNode }) {
             />
           </div>
 
-          {/* Pintasan kanan kaca kristal: Mobile/Tablet -> Tutup Kas; Desktop -> Keluar */}
-          <div className="flex shrink-0 items-center gap-2">
-            <Link
-              href="/laporan"
-              className="glassy-pill press-feedback inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-[#0F766E] lg:hidden"
-            >
-              <span
-                aria-hidden="true"
-                className="h-1.5 w-1.5 rounded-full bg-[#14B8A6] shadow-[0_0_6px_rgba(20,184,166,0.9)]"
-              />
-              <span>Tutup Kas</span>
-            </Link>
+          {/* Tombol Keluar kaca kristal seragam di Mobile, Tablet, & Desktop */}
+          <div className="flex shrink-0 items-center">
             <button
               type="button"
               onClick={logout}
-              className="glassy-pill-danger group press-feedback hidden h-[46px] cursor-pointer items-center gap-2 rounded-full px-4 text-[13px] font-semibold text-[#525B65] hover:text-[#BE123C] lg:inline-flex"
+              className="glassy-pill-danger group press-feedback inline-flex h-[42px] cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-[#525B65] hover:text-[#BE123C] sm:h-[46px] sm:gap-2 sm:px-4 sm:text-[13px]"
             >
-              <LogOut className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+              <LogOut className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
               <span>Keluar</span>
             </button>
           </div>
