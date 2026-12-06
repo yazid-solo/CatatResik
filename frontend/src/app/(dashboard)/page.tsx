@@ -236,10 +236,10 @@ export default function CatatPage() {
         <QuickCaptureCard className="hidden h-full md:flex" />
       </div>
 
-      {/* Panel Permukaan Utama Kolom Kanan: tinggi seimbang penuh dengan kolom kiri di Desktop */}
+      {/* Panel Permukaan Utama Kolom Kanan: tinggi seimbang penuh dengan kolom kiri di Desktop (tanpa backdrop-filter agar modal fixed di dalamnya tidak terjebak) */}
       <section
         aria-label="Daftar catatan transaksi"
-        className="flex flex-1 flex-col rounded-2xl border border-[#E5E7E2] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(17,24,39,0.03)] sm:p-5 lg:min-h-[calc(100dvh-7.5rem)] lg:p-6"
+        className="flex flex-1 flex-col rounded-2xl border border-[#FFFFFF]/90 bg-[#FFFFFF]/88 p-4 shadow-[0_8px_28px_-14px_rgba(15,118,110,0.14),0_1px_3px_rgba(17,24,39,0.04)] ring-1 ring-[#E5E7E2]/85 sm:p-5 lg:min-h-[calc(100dvh-7.5rem)] lg:p-6"
       >
         {/* Header & Toolbar Anti-Overflow */}
         <div className="space-y-3 border-b border-[#E5E7E2]/80 pb-4">

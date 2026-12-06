@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { BrandMark } from "@/components/BrandMark";
+import { LaundryBubblesBackground } from "@/components/LaundryBubblesBackground";
 import { RevealSequence } from "@/components/RevealSequence";
 import { SplitWords } from "@/components/SplitWords";
 import { ApiError, getAuthMe, setupShop } from "@/lib/api-client";
@@ -98,18 +99,28 @@ export default function OnboardingPage() {
     }
   };
 
+  const backdropLayer = (
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+      <LaundryBubblesBackground interactiveParallax withStudioBackdrop />
+    </div>
+  );
+
   if (checking) {
     return (
-      <main className="flex min-h-dvh items-center justify-center bg-[#F7F8F6] px-4 text-sm text-[#525B65]">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin text-[#0F766E]" />
-        Menyiapkan akun Anda...
+      <main className="relative flex min-h-dvh items-center justify-center bg-[#EFF4F2] px-4 text-sm text-[#525B65]">
+        {backdropLayer}
+        <div className="glassy-pill relative z-10 inline-flex items-center rounded-full px-5 py-3 text-sm font-medium text-[#525B65]">
+          <Loader2 className="mr-2 h-5 w-5 animate-spin text-[#0F766E]" />
+          Menyiapkan akun Anda...
+        </div>
       </main>
     );
   }
 
   return (
-    <main className="min-h-dvh bg-[#F7F8F6] px-4 py-6 sm:px-6 sm:py-10">
-      <div className="mx-auto w-full max-w-lg">
+    <main className="relative min-h-dvh bg-[#EFF4F2] px-4 py-6 sm:px-6 sm:py-10">
+      {backdropLayer}
+      <div className="relative z-10 mx-auto w-full max-w-lg">
         {/* Baris atas identitas + tombol keluar */}
         <header className="mb-6 flex items-center justify-between gap-3">
           <div className="inline-flex items-center gap-3">

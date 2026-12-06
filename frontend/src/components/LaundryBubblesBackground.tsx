@@ -79,6 +79,8 @@ interface LaundryBubblesBackgroundProps {
   className?: string;
   /** Aktifkan parallax 3D halus mengikuti kursor (aktif otomatis setelah Splash selesai). */
   interactiveParallax?: boolean;
+  /** Sertakan gradien atmosfer terang studio laundry persis seperti Splash Screen & Registrasi. */
+  withStudioBackdrop?: boolean;
 }
 
 /**
@@ -92,6 +94,7 @@ interface LaundryBubblesBackgroundProps {
 export function LaundryBubblesBackground({
   className = "",
   interactiveParallax = false,
+  withStudioBackdrop = false,
 }: LaundryBubblesBackgroundProps) {
   const layerRefs = useRef<Record<BubbleDepth, HTMLDivElement | null>>({
     back: null,
@@ -171,6 +174,15 @@ export function LaundryBubblesBackground({
       aria-hidden="true"
       className={`laundry-bubbles-layer pointer-events-none absolute inset-0 overflow-hidden ${className}`}
     >
+      {withStudioBackdrop && (
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundImage:
+              "radial-gradient(ellipse 68% 60% at 14% 16%, rgba(15, 118, 110, 0.14) 0%, transparent 65%), radial-gradient(ellipse 64% 58% at 86% 84%, rgba(20, 184, 166, 0.13) 0%, transparent 66%), linear-gradient(135deg, #F6F9F8 0%, #EAF3F0 52%, #E1ECE8 100%)",
+          }}
+        />
+      )}
       {DEPTH_GROUPS.map((group) => (
         <div
           key={group.depth}

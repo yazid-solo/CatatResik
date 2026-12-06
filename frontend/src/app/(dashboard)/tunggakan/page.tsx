@@ -218,7 +218,7 @@ export default function TunggakanPage() {
   return (
     <section
       aria-label="Daftar tunggakan dan status cucian"
-      className="flex flex-1 flex-col rounded-2xl border border-[#E5E7E2] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(17,24,39,0.03)] sm:p-5 lg:min-h-[calc(100dvh-7.5rem)] lg:p-6"
+      className="flex flex-1 flex-col rounded-2xl border border-[#FFFFFF]/90 bg-[#FFFFFF]/88 p-4 shadow-[0_8px_28px_-14px_rgba(15,118,110,0.14),0_1px_3px_rgba(17,24,39,0.04)] ring-1 ring-[#E5E7E2]/85 sm:p-5 lg:min-h-[calc(100dvh-7.5rem)] lg:p-6"
     >
       <div className="space-y-3.5 border-b border-[#E5E7E2]/80 pb-4">
         <div className="flex flex-wrap items-start justify-between gap-3">

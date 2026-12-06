@@ -16,6 +16,7 @@ import { useMemo, type ReactNode } from "react";
 import { BrandMark } from "@/components/BrandMark";
 import { DashboardProvider, useDashboard } from "@/components/DashboardProvider";
 import { GlassyNavTabs, type GlassyNavItem } from "@/components/GlassyNavTabs";
+import { LaundryBubblesBackground } from "@/components/LaundryBubblesBackground";
 import { QuickCaptureCard } from "@/components/QuickCaptureCard";
 import { TodaySummaryCard } from "@/components/TodaySummaryCard";
 import { formatDateWIB } from "@/lib/format";
@@ -73,19 +74,29 @@ function DashboardShell({ children }: { children: ReactNode }) {
     return idx >= 0 ? idx : 0;
   }, [pathname]);
 
+  const backdropLayer = (
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+      <LaundryBubblesBackground interactiveParallax withStudioBackdrop />
+    </div>
+  );
+
   if (loadingShop) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-[#F7F8F6] px-4 text-sm text-[#525B65]">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin text-[#0F766E]" />
-        Memuat buku kas...
+      <div className="relative flex min-h-dvh items-center justify-center bg-[#EFF4F2] px-4 text-sm text-[#525B65]">
+        {backdropLayer}
+        <div className="glassy-pill relative z-10 inline-flex items-center rounded-full px-5 py-3 text-sm font-medium text-[#525B65]">
+          <Loader2 className="mr-2 h-5 w-5 animate-spin text-[#0F766E]" />
+          Memuat buku kas...
+        </div>
       </div>
     );
   }
 
   if (shopError && !shop) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-[#F7F8F6] px-4">
-        <div className="ledger-card w-full max-w-md p-5 text-center">
+      <div className="relative flex min-h-dvh items-center justify-center bg-[#EFF4F2] px-4">
+        {backdropLayer}
+        <div className="ledger-card relative z-10 w-full max-w-md p-5 text-center">
           <AlertCircle className="mx-auto h-8 w-8 text-[#B91C1C]" />
           <h1 className="mt-3 text-base font-bold text-[#111827]">Gagal Memuat Akun Toko</h1>
           <p className="mt-1 text-xs leading-relaxed text-[#525B65]">{shopError}</p>
@@ -111,7 +122,9 @@ function DashboardShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[#F7F8F6] text-[#111827]">
+    <div className="relative flex min-h-dvh flex-col bg-[#EFF4F2] text-[#111827]">
+      {/* Latar atmosfer studio laundry & gelembung sabun iridisens persis seperti Splash Screen & Registrasi */}
+      {backdropLayer}
       {/* Header Atas Frosted — 3 kapsul kaca kristal serasi dari kiri hingga kanan */}
       <header className="ledger-header sticky top-0 z-30">
         <div
@@ -179,7 +192,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
 
       {/* Kontainer Utama Fluid: 12-Kolom Terstruktur di Desktop (4 : 8), Adaptif di Tablet & HP */}
       <div
-        className={`${SHELL_CONTAINER_CLASS} grid flex-1 grid-cols-1 gap-5 pt-4 lg:grid-cols-12 lg:items-stretch lg:gap-6 lg:py-6 xl:gap-8 ${
+        className={`${SHELL_CONTAINER_CLASS} relative z-10 grid flex-1 grid-cols-1 gap-5 pt-4 lg:grid-cols-12 lg:items-stretch lg:gap-6 lg:py-6 xl:gap-8 ${
           isHomeTab ? "pb-48 md:pb-28 lg:pb-8" : "pb-28 lg:pb-8"
         }`}
       >
