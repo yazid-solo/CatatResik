@@ -439,12 +439,12 @@ export default function CatatPage() {
         </div>
       </section>
 
-      {/* Sticky Action Dock Mobile (<768px) — tepat di atas Bottom Navigation Bar untuk jangkauan 1 tangan */}
+      {/* Sticky Action Dock Mobile (<768px) — mengapung selaras di atas Glassy Bottom Nav untuk jangkauan 1 tangan */}
       <div
-        className="fixed inset-x-0 z-20 border-t border-[#E5E7E2] bg-[#FFFFFF] px-3 py-2.5 shadow-[0_-4px_16px_-8px_rgba(17,24,39,0.08)] md:hidden"
-        style={{ bottom: "calc(64px + env(safe-area-inset-bottom, 0px))" }}
+        className="pointer-events-none fixed inset-x-0 z-20 px-3 md:hidden"
+        style={{ bottom: "calc(82px + env(safe-area-inset-bottom, 0px))" }}
       >
-        <div className="mx-auto max-w-2xl space-y-2">
+        <div className="pointer-events-auto mx-auto max-w-lg space-y-2 rounded-[18px] border border-[#E5E7E2]/90 bg-[#FFFFFF]/92 p-2 shadow-[0_12px_28px_-14px_rgba(17,24,39,0.22)] backdrop-blur-md">
           {/* Progres AI Transparan Mobile + Tombol Batal */}
           <AnimatePresence initial={false}>
             {extracting && (

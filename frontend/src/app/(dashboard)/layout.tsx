@@ -11,14 +11,15 @@ import {
 import { motion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import { BrandMark } from "@/components/BrandMark";
 import { DashboardProvider, useDashboard } from "@/components/DashboardProvider";
+import { GlassyNavTabs, type GlassyNavItem } from "@/components/GlassyNavTabs";
 import { QuickCaptureCard } from "@/components/QuickCaptureCard";
 import { TodaySummaryCard } from "@/components/TodaySummaryCard";
 import { formatDateWIB } from "@/lib/format";
-import { PAGE_TRANSITION, SPRING_TAB } from "@/lib/motion-presets";
+import { PAGE_TRANSITION } from "@/lib/motion-presets";
 
 interface NavItem {
   href: string;
@@ -57,6 +58,20 @@ function DashboardShell({ children }: { children: ReactNode }) {
   const todayLabel = formatDateWIB();
   const unpaidCount = dailySummary?.unpaid_count ?? 0;
   const isHomeTab = pathname === "/";
+
+  const navItems = useMemo<GlassyNavItem[]>(
+    () =>
+      NAV_ITEMS.map((item) => ({
+        ...item,
+        badgeCount: item.href === "/tunggakan" ? unpaidCount : 0,
+      })),
+    [unpaidCount],
+  );
+
+  const activeNavIndex = useMemo(() => {
+    const idx = NAV_ITEMS.findIndex((item) => isNavActive(pathname, item.href));
+    return idx >= 0 ? idx : 0;
+  }, [pathname]);
 
   if (loadingShop) {
     return (
@@ -97,9 +112,11 @@ function DashboardShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-dvh flex-col bg-[#F7F8F6] text-[#111827]">
-      {/* Header Atas — sejajar lurus 100% dengan konten utama di semua ukuran layar */}
+      {/* Header Atas Frosted — sejajar lurus 100% dengan konten utama di semua ukuran layar */}
       <header className="ledger-header sticky top-0 z-30">
-        <div className={`${SHELL_CONTAINER_CLASS} flex h-16 items-center justify-between gap-3`}>
+        <div
+          className={`${SHELL_CONTAINER_CLASS} flex h-[68px] items-center justify-between gap-3 lg:h-[72px]`}
+        >
           <Link href="/" className="group flex min-w-0 items-center gap-2.5">
             <BrandMark
               size={50}
@@ -114,40 +131,15 @@ function DashboardShell({ children }: { children: ReactNode }) {
             </div>
           </Link>
 
-          {/* Navigasi Desktop (>= 1024px) dengan indikator aktif geser halus (layoutId) */}
-          <nav aria-label="Navigasi utama desktop" className="hidden items-center gap-1 lg:flex">
-            {NAV_ITEMS.map((item) => {
-              const active = isNavActive(pathname, item.href);
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`press-feedback relative inline-flex min-h-[44px] items-center gap-2 rounded-[12px] px-3.5 text-sm font-semibold transition-colors duration-200 ${
-                    active
-                      ? "text-[#0F766E]"
-                      : "text-[#525B65] hover:bg-[#F7F8F6] hover:text-[#111827]"
-                  }`}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="desktop-nav-pill"
-                      transition={SPRING_TAB}
-                      aria-hidden="true"
-                      className="absolute inset-0 rounded-[12px] border border-[#0F766E]/15 bg-[#F0FDFA]"
-                    />
-                  )}
-                  <Icon className="relative z-10 h-4 w-4 shrink-0" />
-                  <span className="relative z-10 whitespace-nowrap">{item.label}</span>
-                  {item.href === "/tunggakan" && unpaidCount > 0 && (
-                    <span className="num-tabular relative z-10 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-bold text-[#B45309]">
-                      {unpaidCount}
-                    </span>
-                  )}
-                </Link>
-              );
-            })}
-          </nav>
+          {/* Navigasi Glassmorphism Desktop (>= 1024px) dengan gelombang cahaya berpendar */}
+          <div className="hidden lg:flex lg:items-center">
+            <GlassyNavTabs
+              items={navItems}
+              activeIndex={activeNavIndex}
+              variant="desktop"
+              ariaLabel="Navigasi utama desktop"
+            />
+          </div>
 
           {/* Pintasan kanan: Mobile/Tablet -> Tutup Kas; Desktop -> Keluar */}
           <div className="flex shrink-0 items-center gap-2">
@@ -172,7 +164,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
       {/* Kontainer Utama Fluid: 12-Kolom Terstruktur di Desktop (4 : 8), Adaptif di Tablet & HP */}
       <div
         className={`${SHELL_CONTAINER_CLASS} grid flex-1 grid-cols-1 gap-5 pt-4 lg:grid-cols-12 lg:items-stretch lg:gap-6 lg:py-6 xl:gap-8 ${
-          isHomeTab ? "pb-44 md:pb-24 lg:pb-8" : "pb-24 lg:pb-8"
+          isHomeTab ? "pb-48 md:pb-28 lg:pb-8" : "pb-28 lg:pb-8"
         }`}
       >
         {/* Kolom Kiri Desktop (4/12): Ringkasan Kas + Catat Cepat tetap menempel rapi saat scroll */}
@@ -199,45 +191,20 @@ function DashboardShell({ children }: { children: ReactNode }) {
         </motion.main>
       </div>
 
-      {/* Bottom Navigation Bar Mobile & Tablet (64px + env(safe-area-inset-bottom)) */}
-      <nav
-        aria-label="Navigasi bawah"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E5E7E2] bg-[#FFFFFF] pb-safe lg:hidden"
+      {/* Floating Glassy Bottom Navigation Bar Mobile & Tablet (64px + safe-area) */}
+      <div
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-3 pt-1 lg:hidden"
+        style={{ paddingBottom: "calc(10px + env(safe-area-inset-bottom, 0px))" }}
       >
-        <div className="mx-auto grid h-16 w-full max-w-[1440px] grid-cols-3 px-2 sm:px-6">
-          {NAV_ITEMS.map((item) => {
-            const active = isNavActive(pathname, item.href);
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`press-feedback relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[12px] text-[11px] font-semibold transition-colors duration-200 ${
-                  active ? "text-[#0F766E]" : "text-[#525B65]"
-                }`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="mobile-nav-indicator"
-                    transition={SPRING_TAB}
-                    aria-hidden="true"
-                    className="absolute top-0 h-[3px] w-10 rounded-b-full bg-[#0F766E]"
-                  />
-                )}
-                <span className="relative flex items-center justify-center">
-                  <Icon className="h-5 w-5" strokeWidth={active ? 2.3 : 1.9} />
-                  {item.href === "/tunggakan" && unpaidCount > 0 && (
-                    <span className="num-tabular absolute -top-1.5 -right-3.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#B45309] px-1 text-[10px] font-bold text-[#FFFFFF]">
-                      {unpaidCount > 99 ? "99+" : unpaidCount}
-                    </span>
-                  )}
-                </span>
-                <span>{item.shortLabel}</span>
-              </Link>
-            );
-          })}
+        <div className="pointer-events-auto mx-auto w-full max-w-lg">
+          <GlassyNavTabs
+            items={navItems}
+            activeIndex={activeNavIndex}
+            variant="mobile"
+            ariaLabel="Navigasi bawah"
+          />
         </div>
-      </nav>
+      </div>
     </div>
   );
 }
