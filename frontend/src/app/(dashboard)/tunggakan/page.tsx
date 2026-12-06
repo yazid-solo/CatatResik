@@ -1,5 +1,7 @@
 "use client";
 
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { AlertCircle, RefreshCw, Search, X } from "lucide-react";
 import { motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -17,6 +19,8 @@ import {
 import { formatRupiah, transactionTitle } from "@/lib/format";
 import { SPRING_TAB } from "@/lib/motion-presets";
 import type { LaundryStatus, PaymentMethod, Transaction } from "@/lib/types";
+
+gsap.registerPlugin(ScrollTrigger);
 
 type TunggakanFilter = "unpaid" | "stale_unpicked" | "in_progress";
 
@@ -122,6 +126,13 @@ export default function TunggakanPage() {
     );
   }, [lastPatchedTransaction]);
 
+  useEffect(() => {
+    const rafId = window.requestAnimationFrame(() => {
+      ScrollTrigger.refresh();
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [activeFilter, debouncedSearch, items.length, loading]);
+
   const totalNominal = useMemo(
     () => items.reduce((sum, tx) => sum + tx.total_idr, 0),
     [items],
@@ -176,151 +187,163 @@ export default function TunggakanPage() {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <SplitWords
-            as="h1"
-            immediate
-            text="Tunggakan & Status Cucian"
-            className="text-lg font-bold tracking-tight text-[#111827] sm:text-xl"
-          />
-          <p className="num-tabular mt-0.5 text-xs text-[#525B65]">
-            {loading
-              ? "Memuat daftar..."
-              : activeFilter === "unpaid"
-                ? `${items.length} tagihan · total ${formatRupiah(totalNominal)}`
-                : `${items.length} cucian pada kategori ini`}
-          </p>
-        </div>
+    <section
+      aria-label="Daftar tunggakan dan status cucian"
+      className="flex flex-1 flex-col rounded-2xl border border-[#E5E7E2] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(17,24,39,0.03)] sm:p-5 lg:min-h-[calc(100dvh-7.5rem)] lg:p-6"
+    >
+      <div className="space-y-3.5 border-b border-[#E5E7E2]/80 pb-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <SplitWords
+              as="h1"
+              immediate
+              text="Tunggakan & Status Cucian"
+              className="text-lg font-bold tracking-tight text-[#111827] sm:text-xl"
+            />
+            <p className="num-tabular mt-0.5 text-xs text-[#525B65]">
+              {loading
+                ? "Memuat daftar..."
+                : activeFilter === "unpaid"
+                  ? `${items.length} tagihan · total ${formatRupiah(totalNominal)}`
+                  : `${items.length} cucian pada kategori ini`}
+            </p>
+          </div>
 
-        <button
-          type="button"
-          onClick={triggerRefresh}
-          aria-label="Muat ulang daftar tunggakan"
-          className="press-feedback flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65] hover:text-[#0F766E]"
-        >
-          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-        </button>
-      </div>
-
-      {/* 3 Filter Pill Independen dengan transisi aktif geser halus (layoutId) */}
-      <div
-        role="tablist"
-        aria-label="Filter status tunggakan dan cucian"
-        className="flex flex-wrap gap-2"
-      >
-        {FILTERS.map((filter) => {
-          const active = activeFilter === filter.id;
-          const isOverduePill = filter.id === "stale_unpicked";
-          const activePillSurface = isOverduePill
-            ? "border-[#B91C1C] bg-[#FEE2E2]"
-            : filter.id === "unpaid"
-              ? "border-[#B45309] bg-[#FEF3C7]"
-              : "border-[#0F766E] bg-[#0F766E]";
-          const activeTextClass = isOverduePill
-            ? "text-[#B91C1C]"
-            : filter.id === "unpaid"
-              ? "text-[#B45309]"
-              : "text-[#FFFFFF]";
-          return (
-            <button
-              key={filter.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => {
-                setActionError(null);
-                setActiveFilter(filter.id);
-              }}
-              className={`press-feedback relative min-h-[44px] rounded-full border px-4 text-xs font-bold transition-colors ${
-                active
-                  ? `border-transparent ${activeTextClass}`
-                  : "border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65] hover:border-[#0F766E]/40 hover:text-[#111827]"
-              }`}
-            >
-              {active && (
-                <motion.span
-                  layoutId="tunggakan-filter-pill"
-                  transition={SPRING_TAB}
-                  aria-hidden="true"
-                  className={`absolute inset-0 rounded-full border ${activePillSurface}`}
-                />
-              )}
-              <span className="relative z-10">{filter.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Pencarian pelanggan / kode nota di daftar tunggakan & status */}
-      <div className="relative">
-        <Search
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#525B65]"
-        />
-        <input
-          type="search"
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-          maxLength={100}
-          placeholder="Cari nama pelanggan, #CR-001, atau no. WA..."
-          aria-label="Cari daftar tunggakan dan status cucian"
-          className="min-h-[44px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] pr-10 pl-9 text-xs text-[#111827] placeholder:text-[#525B65]/80 focus:border-[#0F766E] focus:outline-none sm:text-sm"
-        />
-        {searchInput && (
           <button
             type="button"
-            onClick={() => setSearchInput("")}
-            aria-label="Hapus pencarian"
-            className="absolute top-1/2 right-2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-[8px] text-[#525B65] hover:bg-[#F7F8F6] hover:text-[#111827]"
+            onClick={triggerRefresh}
+            aria-label="Muat ulang daftar tunggakan"
+            className="press-feedback flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65] hover:border-[#0F766E]/35 hover:text-[#0F766E]"
           >
-            <X className="h-4 w-4" />
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
           </button>
-        )}
+        </div>
+
+        {/* 3 Filter Pill Independen dengan transisi aktif geser halus (layoutId) */}
+        <div
+          role="tablist"
+          aria-label="Filter status tunggakan dan cucian"
+          className="flex flex-wrap gap-2"
+        >
+          {FILTERS.map((filter) => {
+            const active = activeFilter === filter.id;
+            const isOverduePill = filter.id === "stale_unpicked";
+            const activePillSurface = isOverduePill
+              ? "border-[#B91C1C] bg-[#FEE2E2]"
+              : filter.id === "unpaid"
+                ? "border-[#B45309] bg-[#FEF3C7]"
+                : "border-[#0F766E] bg-[#0F766E]";
+            const activeTextClass = isOverduePill
+              ? "text-[#B91C1C]"
+              : filter.id === "unpaid"
+                ? "text-[#B45309]"
+                : "text-[#FFFFFF]";
+            return (
+              <button
+                key={filter.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  setActionError(null);
+                  setActiveFilter(filter.id);
+                }}
+                className={`press-feedback relative min-h-[44px] cursor-pointer rounded-full border px-4 text-xs font-bold transition-colors ${
+                  active
+                    ? `border-transparent ${activeTextClass}`
+                    : "border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65] hover:border-[#0F766E]/40 hover:text-[#111827]"
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="tunggakan-filter-pill"
+                    transition={SPRING_TAB}
+                    aria-hidden="true"
+                    className={`absolute inset-0 rounded-full border ${activePillSurface}`}
+                  />
+                )}
+                <span className="relative z-10 whitespace-nowrap">{filter.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Pencarian pelanggan / kode nota di daftar tunggakan & status */}
+        <div className="relative">
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#525B65]"
+          />
+          <input
+            type="search"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            maxLength={100}
+            placeholder="Cari nama pelanggan, #CR-001, atau no. WA..."
+            aria-label="Cari daftar tunggakan dan status cucian"
+            className="min-h-[44px] w-full rounded-[12px] border border-[#E5E7E2] bg-[#F7F8F6]/65 pr-10 pl-10 text-xs text-[#111827] placeholder:text-[#525B65]/80 transition-colors focus:border-[#0F766E] focus:bg-[#FFFFFF] focus:outline-none sm:text-sm"
+          />
+          {searchInput && (
+            <button
+              type="button"
+              onClick={() => setSearchInput("")}
+              aria-label="Hapus pencarian"
+              className="absolute top-1/2 right-2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-[8px] text-[#525B65] hover:bg-[#E5E7E2]/60 hover:text-[#111827]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       {(error || actionError) && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-[12px] border border-[#FEE2E2] bg-[#FEE2E2]/70 p-3 text-xs text-[#B91C1C]"
+          className="mt-4 flex items-start gap-2 rounded-[12px] border border-[#FEE2E2] bg-[#FEE2E2]/70 p-3 text-xs text-[#B91C1C]"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{error || actionError}</span>
         </div>
       )}
 
-      {loading && items.length === 0 ? (
-        <div className="space-y-2.5">
-          {[0, 1, 2].map((idx) => (
-            <div key={idx} className="ledger-card h-[142px] animate-pulse bg-[#FFFFFF] p-4" />
-          ))}
-        </div>
-      ) : items.length === 0 ? (
-        <div className="ledger-card p-6 text-center">
-          <p className="text-sm font-bold text-[#111827]">{activeFilterMeta.emptyTitle}</p>
-          <p className="mt-1 text-xs leading-relaxed text-[#525B65]">
-            {activeFilterMeta.emptyBody}
-          </p>
-        </div>
-      ) : (
-        <StaggerList animateKey={`${activeFilter}:${debouncedSearch}`} className="space-y-3">
-          {items.map((tx) => (
-            <TransactionCard
-              key={tx.id}
-              transaction={tx}
-              shopName={shop?.shop_name || "Laundry"}
-              showActions
-              attachingProof={attachingProofTxId === tx.id}
-              onPay={handlePay}
-              onUpdateStatus={handleStatusUpdate}
-              onUpdateContact={(target, nextWa) => updateCustomerWa(target.id, nextWa)}
-              onAttachProof={openAttachProofCamera}
-              onOpenWhatsApp={openWhatsAppModal}
-            />
-          ))}
-        </StaggerList>
-      )}
-    </div>
+      <div className="mt-4 flex flex-1 flex-col">
+        {loading && items.length === 0 ? (
+          <div className="space-y-3">
+            {[0, 1, 2].map((idx) => (
+              <div
+                key={idx}
+                className="h-[142px] animate-pulse rounded-[14px] border border-[#E5E7E2] bg-[#F7F8F6]/80 p-4"
+              />
+            ))}
+          </div>
+        ) : items.length === 0 ? (
+          <div className="flex flex-1 flex-col items-center justify-center rounded-[14px] border border-dashed border-[#E5E7E2] bg-[#F7F8F6]/60 px-6 py-12 text-center">
+            <p className="text-sm font-bold text-[#111827] sm:text-[15px]">
+              {activeFilterMeta.emptyTitle}
+            </p>
+            <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#525B65] sm:text-[13px]">
+              {activeFilterMeta.emptyBody}
+            </p>
+          </div>
+        ) : (
+          <StaggerList animateKey={`${activeFilter}:${debouncedSearch}`} className="space-y-3">
+            {items.map((tx) => (
+              <TransactionCard
+                key={tx.id}
+                transaction={tx}
+                shopName={shop?.shop_name || "Laundry"}
+                showActions
+                attachingProof={attachingProofTxId === tx.id}
+                onPay={handlePay}
+                onUpdateStatus={handleStatusUpdate}
+                onUpdateContact={(target, nextWa) => updateCustomerWa(target.id, nextWa)}
+                onAttachProof={openAttachProofCamera}
+                onOpenWhatsApp={openWhatsAppModal}
+              />
+            ))}
+          </StaggerList>
+        )}
+      </div>
+    </section>
   );
 }

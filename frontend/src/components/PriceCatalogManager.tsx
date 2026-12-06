@@ -322,9 +322,9 @@ export function PriceCatalogManager({ onCatalogChanged }: PriceCatalogManagerPro
   };
 
   return (
-    <div className="space-y-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
+    <div className="flex flex-1 flex-col space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
           <p className="text-xs leading-relaxed text-[#525B65]">
             Perubahan tarif dan singkatan langsung dipakai saat pencatatan suara &amp;
             foto berikutnya.
@@ -333,7 +333,7 @@ export function PriceCatalogManager({ onCatalogChanged }: PriceCatalogManagerPro
         <button
           type="button"
           onClick={openCreateModal}
-          className="press-feedback inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[12px] bg-[#0F766E] px-4 text-xs font-bold text-[#FFFFFF] hover:bg-[#115E59]"
+          className="press-feedback inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1.5 rounded-[12px] bg-[#0F766E] px-4 text-xs font-bold text-[#FFFFFF] hover:bg-[#115E59]"
         >
           <Plus className="h-4 w-4" />
           Tambah Layanan
@@ -351,22 +351,25 @@ export function PriceCatalogManager({ onCatalogChanged }: PriceCatalogManagerPro
       )}
 
       {loading && prices.length === 0 ? (
-        <div className="space-y-2.5">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
           {[0, 1, 2, 3].map((idx) => (
-            <div key={idx} className="ledger-card h-[112px] animate-pulse bg-[#FFFFFF] p-4" />
+            <div
+              key={idx}
+              className="h-[132px] animate-pulse rounded-[14px] border border-[#E5E7E2] bg-[#F7F8F6]/80 p-4"
+            />
           ))}
         </div>
       ) : prices.length === 0 ? (
-        <div className="ledger-card p-6 text-center">
+        <div className="flex flex-1 flex-col items-center justify-center rounded-[14px] border border-dashed border-[#E5E7E2] bg-[#F7F8F6]/60 px-6 py-12 text-center">
           <p className="text-sm font-bold text-[#111827]">Daftar harga masih kosong</p>
-          <p className="mt-1 text-xs text-[#525B65]">
+          <p className="mt-1.5 max-w-md text-xs text-[#525B65]">
             Tambahkan layanan kiloan atau satuan agar kalkulasi otomatis berjalan akurat.
           </p>
         </div>
       ) : (
         <StaggerList
           animateKey="price-catalog"
-          className="space-y-2.5"
+          className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2"
         >
           {prices.map((item) => {
             const isBusy = busyId === item.id;
@@ -387,8 +390,9 @@ export function PriceCatalogManager({ onCatalogChanged }: PriceCatalogManagerPro
                 }
                 transition={{ layout: SPRING_LAYOUT }}
                 data-stagger-card
-                className={`ledger-card ledger-card-interactive p-3.5 sm:p-4 ${isDraft ? "border-dashed bg-[#F7F8F6]/70" : ""
-                  }`}
+                className={`ledger-card ledger-card-interactive flex h-full flex-col justify-between p-4 ${
+                  isDraft ? "border-dashed bg-[#F7F8F6]/70" : ""
+                }`}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">

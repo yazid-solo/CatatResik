@@ -1,5 +1,7 @@
 "use client";
 
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import {
   AlertCircle,
   Calendar,
@@ -22,6 +24,8 @@ import { ApiError, downloadReportExcel, getReportSummary } from "@/lib/api-clien
 import { currentMonthWIB, formatYearMonthLabel, shiftYearMonth } from "@/lib/format";
 import { CONTENT_TRANSITION, EXPAND_TRANSITION, SPRING_TAB } from "@/lib/motion-presets";
 import type { ReportPeriod, ReportSummary } from "@/lib/types";
+
+gsap.registerPlugin(ScrollTrigger);
 
 type LaporanTab = "tutup_kas" | "daftar_harga";
 type LaporanPeriod = Exclude<ReportPeriod, "all">;
@@ -94,6 +98,13 @@ export default function LaporanPage() {
     return () => controller.abort();
   }, [shop, tab, period, selectedMonth, remoteCacheKey, loadRemoteSummary, refreshVersion]);
 
+  useEffect(() => {
+    const rafId = window.requestAnimationFrame(() => {
+      ScrollTrigger.refresh();
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [tab, period, selectedMonth]);
+
   // Untuk periode harian, pakai langsung dailySummary dari DashboardProvider (tanpa double-fetch).
   const summary = period === "daily" ? dailySummary : (remoteSummaries[remoteCacheKey] ?? null);
   const loading = period === "daily" ? loadingSummary : loadingRemote;
@@ -134,72 +145,78 @@ export default function LaporanPage() {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <SplitWords
-            as="h1"
-            immediate
-            text={tab === "tutup_kas" ? "Tutup Kas & Rekap" : "Daftar Harga Toko"}
-            className="text-lg font-bold tracking-tight text-[#111827] sm:text-xl"
-          />
-          <p className="mt-0.5 text-xs text-[#525B65]">
-            {tab === "tutup_kas"
-              ? "Cocokkan uang fisik di laci tunai dengan mutasi QRIS & transfer."
-              : `Kelola tarif tetap, rentang harga, dan singkatan lokal ${shop?.shop_name || "toko Anda"}.`}
-          </p>
+    <section
+      aria-label="Laporan tutup kas dan daftar harga"
+      className="flex flex-1 flex-col rounded-2xl border border-[#E5E7E2] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(17,24,39,0.03)] sm:p-5 lg:min-h-[calc(100dvh-7.5rem)] lg:p-6"
+    >
+      <div className="space-y-4 border-b border-[#E5E7E2]/80 pb-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <SplitWords
+              as="h1"
+              immediate
+              text={tab === "tutup_kas" ? "Tutup Kas & Rekap" : "Daftar Harga Toko"}
+              className="text-lg font-bold tracking-tight text-[#111827] sm:text-xl"
+            />
+            <p className="mt-0.5 text-xs text-[#525B65]">
+              {tab === "tutup_kas"
+                ? "Cocokkan uang fisik di laci tunai dengan mutasi QRIS & transfer."
+                : `Kelola tarif tetap, rentang harga, dan singkatan lokal ${shop?.shop_name || "toko Anda"}.`}
+            </p>
+          </div>
+
+          {tab === "tutup_kas" && (
+            <button
+              type="button"
+              onClick={handleRefreshSummary}
+              aria-label="Muat ulang laporan Tutup Kas"
+              className="press-feedback flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65] hover:border-[#0F766E]/35 hover:text-[#0F766E]"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+            </button>
+          )}
         </div>
 
-        {tab === "tutup_kas" && (
-          <button
-            type="button"
-            onClick={handleRefreshSummary}
-            aria-label="Muat ulang laporan Tutup Kas"
-            className="press-feedback flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] text-[#525B65] hover:text-[#0F766E]"
-          >
-            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-          </button>
-        )}
+        {/* Segmented Switch Besar: Tutup Kas | Daftar Harga (geser halus layoutId) */}
+        <div
+          role="tablist"
+          aria-label="Pilih Tutup Kas atau Daftar Harga"
+          className="grid grid-cols-2 rounded-[14px] border border-[#E5E7E2] bg-[#F7F8F6] p-1"
+        >
+          {(
+            [
+              { id: "tutup_kas", label: "Tutup Kas" },
+              { id: "daftar_harga", label: "Daftar Harga" },
+            ] as const
+          ).map((item) => {
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setTab(item.id)}
+                className={`relative min-h-[46px] cursor-pointer rounded-[10px] text-sm font-bold transition-colors ${
+                  active ? "text-[#FFFFFF]" : "text-[#525B65] hover:text-[#111827]"
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="laporan-main-tab"
+                    transition={SPRING_TAB}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-[10px] bg-[#0F766E]"
+                  />
+                )}
+                <span className="relative z-10">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Segmented Switch Besar: Tutup Kas | Daftar Harga (geser halus layoutId) */}
-      <div
-        role="tablist"
-        aria-label="Pilih Tutup Kas atau Daftar Harga"
-        className="grid grid-cols-2 rounded-[14px] border border-[#E5E7E2] bg-[#FFFFFF] p-1 shadow-2xs"
-      >
-        {(
-          [
-            { id: "tutup_kas", label: "Tutup Kas" },
-            { id: "daftar_harga", label: "Daftar Harga" },
-          ] as const
-        ).map((item) => {
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setTab(item.id)}
-              className={`relative min-h-[46px] rounded-[10px] text-sm font-bold transition-colors ${
-                active ? "text-[#FFFFFF]" : "text-[#525B65] hover:text-[#111827]"
-              }`}
-            >
-              {active && (
-                <motion.span
-                  layoutId="laporan-main-tab"
-                  transition={SPRING_TAB}
-                  aria-hidden="true"
-                  className="absolute inset-0 rounded-[10px] bg-[#0F766E]"
-                />
-              )}
-              <span className="relative z-10">{item.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
+      <div className="mt-4 flex flex-1 flex-col">
       <AnimatePresence mode="wait" initial={false}>
       {tab === "tutup_kas" ? (
         <motion.div
@@ -410,11 +427,13 @@ export default function LaporanPage() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -6 }}
           transition={CONTENT_TRANSITION}
+          className="flex flex-1 flex-col"
         >
           <PriceCatalogManager onCatalogChanged={triggerRefresh} />
         </motion.div>
       )}
       </AnimatePresence>
-    </div>
+      </div>
+    </section>
   );
 }

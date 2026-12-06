@@ -7,20 +7,18 @@ import {
   Clock3,
   Loader2,
   LogOut,
-  X,
 } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { BrandMark } from "@/components/BrandMark";
 import { DashboardProvider, useDashboard } from "@/components/DashboardProvider";
-import { PhotoCaptureButton } from "@/components/PhotoCaptureButton";
+import { QuickCaptureCard } from "@/components/QuickCaptureCard";
 import { TodaySummaryCard } from "@/components/TodaySummaryCard";
-import { VoiceRecorderButton } from "@/components/VoiceRecorderButton";
 import { formatDateWIB } from "@/lib/format";
-import { CONTENT_TRANSITION, EASE_OUT_EXPO, SPRING_TAB } from "@/lib/motion-presets";
+import { EASE_OUT_EXPO, SPRING_TAB } from "@/lib/motion-presets";
 
 interface NavItem {
   href: string;
@@ -35,6 +33,10 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/laporan", label: "Laporan & Harga", shortLabel: "Laporan", icon: ClipboardList },
 ];
 
+/** Kontainer fluid tunggal agar garis tepi Header & Konten Utama lurus presisi di semua ukuran layar. */
+const SHELL_CONTAINER_CLASS =
+  "mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-8 xl:px-10 2xl:max-w-[1600px]";
+
 function isNavActive(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/";
   return pathname === href || pathname.startsWith(`${href}/`);
@@ -42,7 +44,6 @@ function isNavActive(pathname: string, href: string): boolean {
 
 function DashboardShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const [desktopRecording, setDesktopRecording] = useState(false);
   const {
     shop,
     loadingShop,
@@ -50,19 +51,8 @@ function DashboardShell({ children }: { children: ReactNode }) {
     allSummary,
     dailySummary,
     loadingSummary,
-    extracting,
-    extractCooldownSeconds,
-    captureError,
-    hasFailedPhoto,
-    clearCaptureError,
-    openManualSheetWithFailedPhoto,
-    handleAudioRecorded,
-    openCameraModal,
-    cancelExtraction,
-    setCaptureErrorMessage,
     logout,
   } = useDashboard();
-  const captureDisabled = Boolean(extracting) || extractCooldownSeconds > 0;
 
   const todayLabel = formatDateWIB();
   const unpaidCount = dailySummary?.unpaid_count ?? 0;
@@ -106,12 +96,15 @@ function DashboardShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="min-h-dvh bg-[#F7F8F6] text-[#111827]">
-      {/* Header Atas — Adaptif Mobile/Tablet & Desktop */}
+    <div className="flex min-h-dvh flex-col bg-[#F7F8F6] text-[#111827]">
+      {/* Header Atas — sejajar lurus 100% dengan konten utama di semua ukuran layar */}
       <header className="ledger-header sticky top-0 z-30">
-        <div className="mx-auto flex h-16 w-full max-w-2xl items-center justify-between gap-3 px-4 lg:max-w-5xl lg:px-6">
+        <div className={`${SHELL_CONTAINER_CLASS} flex h-16 items-center justify-between gap-3`}>
           <Link href="/" className="group flex min-w-0 items-center gap-2.5">
-            <BrandMark size={50} className="shrink-0 transition-transform duration-200 group-hover:scale-[1.03]" />
+            <BrandMark
+              size={50}
+              className="shrink-0 transition-transform duration-200 group-hover:scale-[1.03]"
+            />
             <span aria-hidden="true" className="hidden h-7 w-px shrink-0 bg-[#E5E7E2] sm:block" />
             <div className="min-w-0">
               <p className="truncate text-sm font-bold leading-tight text-[#111827] sm:text-[15px]">
@@ -145,8 +138,8 @@ function DashboardShell({ children }: { children: ReactNode }) {
                       className="absolute inset-0 rounded-[12px] border border-[#0F766E]/15 bg-[#F0FDFA]"
                     />
                   )}
-                  <Icon className="relative z-10 h-4 w-4" />
-                  <span className="relative z-10">{item.label}</span>
+                  <Icon className="relative z-10 h-4 w-4 shrink-0" />
+                  <span className="relative z-10 whitespace-nowrap">{item.label}</span>
                   {item.href === "/tunggakan" && unpaidCount > 0 && (
                     <span className="num-tabular relative z-10 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-bold text-[#B45309]">
                       {unpaidCount}
@@ -157,7 +150,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
             })}
           </nav>
 
-          {/* Pintasan kanan: Mobile -> Tutup Kas; Desktop -> Keluar */}
+          {/* Pintasan kanan: Mobile/Tablet -> Tutup Kas; Desktop -> Keluar */}
           <div className="flex shrink-0 items-center gap-2">
             <Link
               href="/laporan"
@@ -169,7 +162,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={logout}
-              className="hidden min-h-[44px] items-center gap-1.5 rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#525B65] hover:bg-[#F7F8F6] hover:text-[#111827] lg:inline-flex"
+              className="press-feedback hidden min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[12px] border border-[#E5E7E2] bg-[#FFFFFF] px-3.5 text-xs font-semibold text-[#525B65] hover:border-[#0F766E]/35 hover:bg-[#F7F8F6] hover:text-[#111827] lg:inline-flex"
             >
               <LogOut className="h-4 w-4" />
               <span>Keluar</span>
@@ -178,120 +171,31 @@ function DashboardShell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      {/* Kontainer Utama: Split-View Terstruktur di Desktop (>=1024px), 1-Kolom Ergonomis di HP/Tablet */}
+      {/* Kontainer Utama Fluid: 12-Kolom Terstruktur di Desktop (4 : 8), Adaptif di Tablet & HP */}
       <div
-        className={`mx-auto w-full max-w-2xl px-4 pt-4 lg:grid lg:max-w-5xl lg:grid-cols-[380px_minmax(0,1fr)] lg:items-start lg:gap-6 lg:px-6 lg:py-6 ${
-          isHomeTab ? "pb-44 lg:pb-10" : "pb-24 lg:pb-10"
+        className={`${SHELL_CONTAINER_CLASS} grid flex-1 grid-cols-1 gap-5 pt-4 lg:grid-cols-12 lg:items-stretch lg:gap-6 lg:py-6 xl:gap-8 ${
+          isHomeTab ? "pb-44 md:pb-24 lg:pb-8" : "pb-24 lg:pb-8"
         }`}
       >
-        {/* Kolom Kiri Desktop (380px): Ringkasan Kas + Panel Input Cepat (Suara & Foto) */}
-        <aside className="hidden space-y-4 lg:sticky lg:top-22 lg:block">
-          <TodaySummaryCard
-            allSummary={allSummary}
-            dailySummary={dailySummary}
-            loading={loadingSummary}
-          />
-
-          <section aria-label="Panel input cepat" className="ledger-card p-4">
-            <p className="text-xs font-bold uppercase tracking-wider text-[#525B65]">
-              Catat Cepat
-            </p>
-            <p className="mt-1 text-xs leading-relaxed text-[#525B65]">
-              Rekam pesanan suara atau unggah foto nota, struk bahan, dan bukti bayar QRIS.
-            </p>
-
-            {/* Progres AI Transparan + Tombol Batal */}
-            <AnimatePresence initial={false}>
-              {extracting && (
-                <motion.div
-                  key="desktop-extracting"
-                  initial={{ opacity: 0, y: -6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={CONTENT_TRANSITION}
-                  role="status"
-                  aria-live="polite"
-                  className="mt-3 flex items-center justify-between gap-2 rounded-[12px] border border-[#0F766E]/25 bg-[#F0FDFA] px-3 py-2 text-xs font-semibold text-[#0F766E]"
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-                    <span className="truncate">{extracting.stepLabel}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={cancelExtraction}
-                    className="shrink-0 rounded-[8px] px-2 py-1 text-[11px] font-bold text-[#525B65] hover:bg-[#0F766E]/10 hover:text-[#111827]"
-                  >
-                    Batal
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {/* Error Capture / Validasi / Rate Limit */}
-            <AnimatePresence initial={false}>
-              {captureError && (
-                <motion.div
-                  key="desktop-capture-error"
-                  initial={{ opacity: 0, y: -6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={CONTENT_TRANSITION}
-                  role="alert"
-                  className="mt-3 space-y-2 rounded-[12px] border border-[#FEE2E2] bg-[#FEE2E2]/70 p-2.5 text-xs text-[#B91C1C]"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="leading-relaxed">
-                      {captureError}
-                      {extractCooldownSeconds > 0 ? ` (${extractCooldownSeconds} dtk)` : ""}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={clearCaptureError}
-                      aria-label="Tutup pemberitahuan"
-                      className="shrink-0 rounded p-0.5 hover:bg-[#B91C1C]/10"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                  {hasFailedPhoto && (
-                    <button
-                      type="button"
-                      onClick={openManualSheetWithFailedPhoto}
-                      className="press-feedback inline-flex min-h-[38px] w-full items-center justify-center rounded-[10px] bg-[#0F766E] px-3 text-xs font-bold text-[#FFFFFF] hover:bg-[#115E59]"
-                    >
-                      Catat Manual + Simpan Foto Ini
-                    </button>
-                  )}
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            <div className="mt-3.5 space-y-2.5">
-              <VoiceRecorderButton
-                disabled={captureDisabled}
-                onRecordingChange={setDesktopRecording}
-                onAudioReady={handleAudioRecorded}
-                onError={setCaptureErrorMessage}
-              />
-              {!desktopRecording && (
-                <PhotoCaptureButton
-                  disabled={captureDisabled}
-                  label="Foto Nota / Struk / QRIS"
-                  onOpenCamera={openCameraModal}
-                />
-              )}
-            </div>
-          </section>
+        {/* Kolom Kiri Desktop (4/12): Ringkasan Kas + Catat Cepat tetap menempel rapi saat scroll */}
+        <aside className="hidden lg:col-span-4 lg:block xl:col-span-4">
+          <div className="space-y-4 lg:sticky lg:top-24 xl:space-y-5">
+            <TodaySummaryCard
+              allSummary={allSummary}
+              dailySummary={dailySummary}
+              loading={loadingSummary}
+            />
+            <QuickCaptureCard />
+          </div>
         </aside>
 
-        {/* Kolom Kanan Desktop / Konten Utama Mobile dengan transisi masuk halaman halus */}
+        {/* Kolom Kanan Desktop (8/12) / Konten Utama Mobile & Tablet (opacity-only agar tidak mengganggu position:fixed Sticky Dock) */}
         <motion.main
           key={pathname}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
-          className="min-w-0"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+          className="flex min-w-0 flex-col lg:col-span-8 xl:col-span-8"
         >
           {children}
         </motion.main>
@@ -302,7 +206,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
         aria-label="Navigasi bawah"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E5E7E2] bg-[#FFFFFF] pb-safe lg:hidden"
       >
-        <div className="mx-auto grid h-16 max-w-2xl grid-cols-3 px-2">
+        <div className="mx-auto grid h-16 w-full max-w-[1440px] grid-cols-3 px-2 sm:px-6">
           {NAV_ITEMS.map((item) => {
             const active = isNavActive(pathname, item.href);
             const Icon = item.icon;

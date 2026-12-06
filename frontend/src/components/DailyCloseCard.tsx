@@ -70,60 +70,78 @@ export function DailyCloseCard({ summary, shopName }: DailyCloseCardProps) {
           </p>
         </div>
 
-        {/* Blok Utama 1: Saldo Laci Tunai (uang fisik di meja kasir) */}
-        <div data-reveal-item className="border-b border-dashed border-[#E5E7E2] bg-[#F0FDFA]/70 px-4 py-4 sm:px-5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Banknote className="h-4 w-4 text-[#0F766E]" />
-              <span className="text-xs font-bold uppercase tracking-wide text-[#0F766E]">
-                Saldo Laci Tunai
-              </span>
-            </div>
-            <span
-              className={`num-tabular text-xl font-bold ${summary.saldo_laci_tunai < 0 ? "text-[#BE123C]" : "text-[#0F766E]"
+        {/* Blok Utama 1 & 2: Saldo Laci Tunai berdampingan dengan Mutasi QRIS & Transfer pada layar lebar */}
+        <div className="grid grid-cols-1 border-b border-dashed border-[#E5E7E2] md:grid-cols-2">
+          {/* Blok Utama 1: Saldo Laci Tunai (uang fisik di meja kasir) */}
+          <div
+            data-reveal-item
+            className="border-b border-dashed border-[#E5E7E2] bg-[#F0FDFA]/70 px-4 py-4 sm:px-5 md:border-r md:border-b-0"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <Banknote className="h-4 w-4 shrink-0 text-[#0F766E]" />
+                <span className="text-xs font-bold uppercase tracking-wide text-[#0F766E]">
+                  Saldo Laci Tunai
+                </span>
+              </div>
+              <span
+                className={`num-tabular shrink-0 text-xl font-bold ${
+                  summary.saldo_laci_tunai < 0 ? "text-[#BE123C]" : "text-[#0F766E]"
                 }`}
-            >
-              {formatRupiah(summary.saldo_laci_tunai)}
-            </span>
-          </div>
-
-          <div className="mt-2.5 space-y-1.5 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[#525B65]">Masuk Tunai (lunas)</span>
-              <span className="num-tabular font-semibold text-[#15803D]">
-                +{formatRupiah(summary.masuk_tunai)}
+              >
+                {formatRupiah(summary.saldo_laci_tunai)}
               </span>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[#525B65]">Keluar Tunai (ambil dari laci)</span>
-              <span className="num-tabular font-semibold text-[#BE123C]">
-                -{formatRupiah(summary.keluar_tunai)}
-              </span>
+
+            <div className="mt-2.5 space-y-1.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#525B65]">Masuk Tunai (lunas)</span>
+                <span className="num-tabular font-semibold text-[#15803D]">
+                  +{formatRupiah(summary.masuk_tunai)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#525B65]">Keluar Tunai (ambil dari laci)</span>
+                <span className="num-tabular font-semibold text-[#BE123C]">
+                  -{formatRupiah(summary.keluar_tunai)}
+                </span>
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Blok 2: Mutasi QRIS & Transfer (Non-Tunai) */}
-        <div data-reveal-item className="border-b border-dashed border-[#E5E7E2] px-4 py-4 sm:px-5">
-          <div className="flex items-center gap-2">
-            <CreditCard className="h-4 w-4 text-[#525B65]" />
-            <span className="text-xs font-bold uppercase tracking-wide text-[#525B65]">
-              QRIS &amp; Transfer (Rekening)
-            </span>
-          </div>
-
-          <div className="mt-2.5 space-y-1.5 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[#525B65]">Masuk QRIS / Transfer</span>
-              <span className="num-tabular font-semibold text-[#15803D]">
-                +{formatRupiah(summary.masuk_non_tunai)}
+          {/* Blok 2: Mutasi QRIS & Transfer (Non-Tunai) */}
+          <div data-reveal-item className="px-4 py-4 sm:px-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <CreditCard className="h-4 w-4 shrink-0 text-[#525B65]" />
+                <span className="text-xs font-bold uppercase tracking-wide text-[#525B65]">
+                  QRIS &amp; Transfer (Rekening)
+                </span>
+              </div>
+              <span
+                className={`num-tabular shrink-0 text-lg font-bold ${
+                  summary.masuk_non_tunai - summary.keluar_non_tunai < 0
+                    ? "text-[#BE123C]"
+                    : "text-[#111827]"
+                }`}
+              >
+                {formatRupiah(summary.masuk_non_tunai - summary.keluar_non_tunai)}
               </span>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[#525B65]">Keluar QRIS / Transfer</span>
-              <span className="num-tabular font-semibold text-[#BE123C]">
-                -{formatRupiah(summary.keluar_non_tunai)}
-              </span>
+
+            <div className="mt-2.5 space-y-1.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#525B65]">Masuk QRIS / Transfer</span>
+                <span className="num-tabular font-semibold text-[#15803D]">
+                  +{formatRupiah(summary.masuk_non_tunai)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#525B65]">Keluar QRIS / Transfer</span>
+                <span className="num-tabular font-semibold text-[#BE123C]">
+                  -{formatRupiah(summary.keluar_non_tunai)}
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -191,8 +209,11 @@ export function DailyCloseCard({ summary, shopName }: DailyCloseCardProps) {
             </p>
             <div
               data-lenis-prevent={breakdownItems.length > 7 ? "" : undefined}
-              className={`space-y-2 ${breakdownItems.length > 7 ? "max-h-[360px] overflow-y-auto overscroll-contain pr-1" : ""
-                }`}
+              className={`grid grid-cols-1 gap-2 sm:grid-cols-2 ${
+                breakdownItems.length > 7
+                  ? "max-h-[360px] overflow-y-auto overscroll-contain pr-1"
+                  : ""
+              }`}
             >
               {breakdownItems.map((day) => {
                 const totalIn = day.masuk_tunai + day.masuk_non_tunai;

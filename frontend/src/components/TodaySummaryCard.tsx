@@ -15,12 +15,13 @@ interface TodaySummaryCardProps {
   /** Ringkasan khusus hari ini WIB untuk switch cepat kasir. */
   dailySummary: ReportSummary | null;
   loading?: boolean;
+  className?: string;
 }
 
 type CardScope = "all" | "daily";
 
 /**
- * 1 Kartu Ringkas Terpadu (sumber tunggal untuk Mobile Tab 1 & Desktop Left Panel):
+ * 1 Kartu Ringkas Terpadu (sumber tunggal untuk Mobile/Tablet Tab 1 & Desktop Left Panel):
  * Default menampilkan Total Laba Bersih Kas Keseluruhan (Semua) dengan tombol switch
  * cepat `Semua | Hari Ini` (`layoutId` geser halus) + transisi angka & pintasan Belum Bayar.
  */
@@ -28,6 +29,7 @@ export function TodaySummaryCard({
   allSummary,
   dailySummary,
   loading = false,
+  className = "",
 }: TodaySummaryCardProps) {
   const [scope, setScope] = useState<CardScope>("all");
   const pillId = useId();
@@ -54,7 +56,7 @@ export function TodaySummaryCard({
           : undefined
       }
       aria-label={scope === "all" ? "Ringkasan total kas keseluruhan" : "Ringkasan kas hari ini"}
-      className="ledger-card ledger-card-interactive overflow-hidden"
+      className={`ledger-card ledger-card-interactive flex flex-col justify-between overflow-hidden ${className}`}
     >
       <div className="p-4 sm:p-5">
         <div className="flex items-center justify-between gap-2">
