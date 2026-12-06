@@ -6,6 +6,7 @@
  * - Kompresi foto berketajaman tinggi (OCR-grade) dari kamera live, `ImageCapture.takePhoto()`,
  *   maupun berkas galeri via HTML `<canvas>` ke lebar maks `1280px` (tinggi maks `1920px` agar
  *   struk panjang & screenshot QRIS potret tetap terbaca tajam) dengan target `< 460 KB` (`< 500 KB`)
+ * - Mendukung crop digital zoom (`1x / 1.5x / 2x`) & pencerah LUT universal untuk perangkat tanpa lampu LED
  */
 
 export const MAX_AUDIO_DURATION_SECONDS = 30;
@@ -18,6 +19,13 @@ export const MAX_RAW_INPUT_IMAGE_BYTES = 25 * 1024 * 1024; // 25 MB anti OOM bro
 export interface SupportedAudioCodec {
   mimeType: string;
   extension: string;
+}
+
+export interface VisualCaptureOptions {
+  /** Faktor crop zoom digital (>= 1) untuk perangkat tanpa kontrol zoom hardware. */
+  digitalZoom?: number;
+  /** Aktifkan pencerah & kontras ringan (Mode Terang) untuk nota di pencahayaan redup. */
+  brighten?: boolean;
 }
 
 const AUDIO_CODEC_CANDIDATES: SupportedAudioCodec[] = [
@@ -52,6 +60,36 @@ export interface CompressedImageResult {
   previewUrl: string;
 }
 
+// Tabel LUT 256 nilai (universal di semua browser termasuk iOS Safari) untuk Mode Terang anti-gelap.
+let cachedBrightenLut: Uint8ClampedArray | null = null;
+function getBrightenLut(): Uint8ClampedArray {
+  if (cachedBrightenLut) return cachedBrightenLut;
+  const lut = new Uint8ClampedArray(256);
+  for (let i = 0; i < 256; i += 1) {
+    const gammaLifted = Math.pow(i / 255, 0.8) * 255 * 1.06;
+    const contrasted = 128 + (gammaLifted - 128) * 1.12;
+    lut[i] = Math.max(0, Math.min(255, Math.round(contrasted)));
+  }
+  cachedBrightenLut = lut;
+  return lut;
+}
+
+function applyBrightenLut(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  try {
+    const imageData = ctx.getImageData(0, 0, w, h);
+    const data = imageData.data;
+    const lut = getBrightenLut();
+    for (let i = 0; i < data.length; i += 4) {
+      data[i] = lut[data[i]];
+      data[i + 1] = lut[data[i + 1]];
+      data[i + 2] = lut[data[i + 2]];
+    }
+    ctx.putImageData(imageData, 0, 0);
+  } catch {
+    // Abaikan dengan aman bila canvas tidak mengizinkan getImageData.
+  }
+}
+
 function loadImageElement(sourceBlob: Blob): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(sourceBlob);
@@ -84,6 +122,7 @@ function canvasToJpegBlob(canvas: HTMLCanvasElement, quality: number): Promise<B
 /**
  * Helper bersama untuk mengompresi sumber visual (`<img>` atau `<video>`)
  * lewat HTML `<canvas>` dengan ketajaman OCR untuk tulisan struk/nota kecil:
+ * - Mendukung crop zoom digital (WYSIWYG sesuai tampilan kamera) dan Mode Terang
  * - Lebar maks `1280px` & tinggi maks `1920px` (struk vertikal/screenshot QRIS panjang tidak tergerus buram)
  * - Kualitas awal JPEG `0.90` dengan batas bawah aman `0.68` agar angka kecil tetap tegas
  */
@@ -92,14 +131,23 @@ async function compressVisualSource(
   naturalW: number,
   naturalH: number,
   outputFilename: string,
+  options?: VisualCaptureOptions,
 ): Promise<CompressedImageResult> {
   if (!naturalW || !naturalH) {
     throw new Error("Foto tidak terbaca dengan benar. Silakan ambil foto ulang.");
   }
 
-  let scale = Math.min(1, MAX_IMAGE_DIMENSION_PX / naturalW, MAX_IMAGE_HEIGHT_PX / naturalH);
-  let width = Math.max(1, Math.round(naturalW * scale));
-  let height = Math.max(1, Math.round(naturalH * scale));
+  const zoom = Math.max(1, Math.min(4, options?.digitalZoom ?? 1));
+  const brighten = Boolean(options?.brighten);
+
+  const srcW = naturalW / zoom;
+  const srcH = naturalH / zoom;
+  const srcX = (naturalW - srcW) / 2;
+  const srcY = (naturalH - srcH) / 2;
+
+  let scale = Math.min(1, MAX_IMAGE_DIMENSION_PX / srcW, MAX_IMAGE_HEIGHT_PX / srcH);
+  let width = Math.max(1, Math.round(srcW * scale));
+  let height = Math.max(1, Math.round(srcH * scale));
 
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
@@ -115,7 +163,10 @@ async function compressVisualSource(
     ctx.fillRect(0, 0, w, h);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(source, 0, 0, w, h);
+    ctx.drawImage(source, srcX, srcY, srcW, srcH, 0, 0, w, h);
+    if (brighten) {
+      applyBrightenLut(ctx, w, h);
+    }
     return canvasToJpegBlob(canvas, quality);
   };
 
@@ -131,8 +182,8 @@ async function compressVisualSource(
   // Jika masih di atas target (misal foto penuh tekstur padat), perkecil dimensi sedikit dengan kualitas tetap tajam.
   if (blob.size > TARGET_IMAGE_MAX_BYTES) {
     scale = scale * 0.84;
-    width = Math.max(480, Math.round(naturalW * scale));
-    height = Math.max(480, Math.round(naturalH * scale));
+    width = Math.max(480, Math.round(srcW * scale));
+    height = Math.max(480, Math.round(srcH * scale));
     blob = await renderAtSize(width, height, 0.78);
   }
 
@@ -158,11 +209,12 @@ async function compressVisualSource(
 export async function compressVideoFrameForUpload(
   video: HTMLVideoElement,
   filename = `kamera_${Date.now()}.jpg`,
+  options?: VisualCaptureOptions,
 ): Promise<CompressedImageResult> {
   if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
     throw new Error("Kamera belum siap. Tunggu gambar tampil sebentar lalu tekan Ambil Foto.");
   }
-  return compressVisualSource(video, video.videoWidth, video.videoHeight, filename);
+  return compressVisualSource(video, video.videoWidth, video.videoHeight, filename, options);
 }
 
 /**
@@ -171,6 +223,7 @@ export async function compressVideoFrameForUpload(
 export async function compressPhotoBlobForUpload(
   photoBlob: Blob,
   filename = `kamera_${Date.now()}.jpg`,
+  options?: VisualCaptureOptions,
 ): Promise<CompressedImageResult> {
   if (!photoBlob || photoBlob.size === 0) {
     throw new Error("Foto tidak terbaca dengan benar. Silakan ambil foto ulang.");
@@ -181,6 +234,7 @@ export async function compressPhotoBlobForUpload(
     img.naturalWidth || img.width,
     img.naturalHeight || img.height,
     filename,
+    options,
   );
 }
 
