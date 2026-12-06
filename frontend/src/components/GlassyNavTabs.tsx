@@ -59,11 +59,11 @@ function buildWaveStrokePath(
 ): string {
   if (width <= 0 || height <= 0) return "";
 
-  const clampedSpan = Math.max(28, Math.min(halfSpan, width * 0.45));
+  const clampedSpan = Math.max(28, Math.min(halfSpan, width * 0.46));
   const leftStart = cx - clampedSpan;
   const rightEnd = cx + clampedSpan;
-  const shoulderOut = clampedSpan * (isDesktop ? 0.38 : 0.46);
-  const crestIn = clampedSpan * (isDesktop ? 0.54 : 0.36);
+  const shoulderOut = clampedSpan * (isDesktop ? 0.32 : 0.44);
+  const crestIn = clampedSpan * (isDesktop ? 0.62 : 0.38);
 
   return [
     `M 0 ${bottomY.toFixed(2)}`,
@@ -127,8 +127,8 @@ export function GlassyNavTabs({
   const springCx = useSpring(targetCx, WAVE_SPRING);
   const springHalfSpan = useSpring(targetHalfSpan, WAVE_SPRING);
 
-  const peakY = isDesktop ? 5.5 : 5;
-  const bottomOffset = isDesktop ? 2.2 : 2.5;
+  const peakY = isDesktop ? 4 : 4.5;
+  const bottomOffset = isDesktop ? 2 : 2.2;
 
   const strokePath = useTransform(
     [springCx, springHalfSpan, pillWidthMv, pillHeightMv],
@@ -162,7 +162,7 @@ export function GlassyNavTabs({
     },
   );
 
-  const spotlightX = useTransform(springCx, (cx) => cx - (isDesktop ? 76 : 64));
+  const spotlightX = useTransform(springCx, (cx) => cx - (isDesktop ? 92 : 66));
 
   const measureTabs = useCallback(() => {
     const nav = navRef.current;
@@ -216,7 +216,7 @@ export function GlassyNavTabs({
     const nextCx = metrics.centers[safeActiveIndex] ?? metrics.width / 2;
     const itemWidth = metrics.widths[safeActiveIndex] ?? metrics.width / Math.max(1, items.length);
     const nextSpan = isDesktop
-      ? Math.min(itemWidth * 0.58, 98)
+      ? Math.min(itemWidth * 0.66, 114)
       : Math.min(itemWidth * 0.54, 58);
 
     const reducedMotion =
@@ -285,7 +285,7 @@ export function GlassyNavTabs({
       onMouseLeave={handlePointerLeave}
       className={`glassy-nav-shell relative isolate overflow-hidden rounded-full select-none ${
         isDesktop
-          ? "inline-flex h-[50px] items-center gap-1 px-3"
+          ? "inline-flex h-[50px] items-center gap-1.5 px-4"
           : "grid h-[64px] w-full grid-cols-3 items-center px-3.5 sm:px-5"
       } ${className}`}
     >
@@ -295,20 +295,20 @@ export function GlassyNavTabs({
         className="glassy-nav-sheen pointer-events-none absolute inset-0 rounded-full"
       />
 
-      {/* Pendaran cahaya radial lembut yang mengikuti kubah tab aktif */}
+      {/* Pendaran cahaya radial teal-mint lembut yang mengikuti kubah tab aktif */}
       {ready && (
         <motion.span
           aria-hidden="true"
           style={{ x: spotlightX }}
           className={`pointer-events-none absolute bottom-0 left-0 rounded-full ${
-            isDesktop ? "h-[46px] w-[152px]" : "h-[58px] w-[128px]"
+            isDesktop ? "h-[46px] w-[184px]" : "h-[58px] w-[132px]"
           }`}
         >
-          <span className="block h-full w-full rounded-full bg-[radial-gradient(ellipse_at_50%_92%,rgba(94,234,212,0.42)_0%,rgba(20,184,166,0.18)_44%,rgba(15,118,110,0)_76%)]" />
+          <span className="block h-full w-full rounded-full bg-[radial-gradient(ellipse_at_50%_92%,rgba(20,184,166,0.28)_0%,rgba(15,118,110,0.12)_48%,rgba(15,118,110,0)_78%)]" />
         </motion.span>
       )}
 
-      {/* Kurva gelombang cahaya SVG cair (multi-layer pendaran tajam tanpa blur GPU berat) */}
+      {/* Kurva gelombang cahaya SVG cair (pendaran teal brand CatatResik tanpa blur GPU berat) */}
       {ready && (
         <svg
           aria-hidden="true"
@@ -320,45 +320,45 @@ export function GlassyNavTabs({
         >
           <defs>
             <linearGradient id={`wave-fill-${uid}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#5EEAD4" stopOpacity="0.26" />
-              <stop offset="52%" stopColor="#14B8A6" stopOpacity="0.11" />
-              <stop offset="100%" stopColor="#0F766E" stopOpacity="0.03" />
+              <stop offset="0%" stopColor="#14B8A6" stopOpacity="0.18" />
+              <stop offset="55%" stopColor="#0F766E" stopOpacity="0.09" />
+              <stop offset="100%" stopColor="#F0FDFA" stopOpacity="0.03" />
             </linearGradient>
             <linearGradient id={`wave-stroke-${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#2DD4BF" stopOpacity="0.45" />
-              <stop offset="20%" stopColor="#5EEAD4" stopOpacity="0.92" />
-              <stop offset="50%" stopColor="#CCFBF1" stopOpacity="1" />
-              <stop offset="80%" stopColor="#5EEAD4" stopOpacity="0.92" />
-              <stop offset="100%" stopColor="#2DD4BF" stopOpacity="0.45" />
+              <stop offset="0%" stopColor="#0F766E" stopOpacity="0.38" />
+              <stop offset="22%" stopColor="#0D9488" stopOpacity="0.88" />
+              <stop offset="50%" stopColor="#14B8A6" stopOpacity="1" />
+              <stop offset="78%" stopColor="#0D9488" stopOpacity="0.88" />
+              <stop offset="100%" stopColor="#0F766E" stopOpacity="0.38" />
             </linearGradient>
           </defs>
 
           {/* Isi kaca berpendar lembut di bawah kurva lonceng */}
           <motion.path d={fillPath} fill={`url(#wave-fill-${uid})`} />
 
-          {/* Lapisan 1: Aura pendaran lebar lembut */}
+          {/* Lapisan 1: Aura pendaran mint-teal lembut */}
           <motion.path
             d={strokePath}
             stroke="#2DD4BF"
             strokeWidth={isDesktop ? 8 : 9}
             strokeLinecap="round"
             strokeLinejoin="round"
-            strokeOpacity={0.16}
+            strokeOpacity={0.24}
           />
-          {/* Lapisan 2: Halo pendaran sedang */}
+          {/* Lapisan 2: Halo pendaran teal sedang */}
           <motion.path
             d={strokePath}
-            stroke="#5EEAD4"
-            strokeWidth={isDesktop ? 4 : 4.5}
+            stroke="#14B8A6"
+            strokeWidth={isDesktop ? 4 : 4.2}
             strokeLinecap="round"
             strokeLinejoin="round"
-            strokeOpacity={0.42}
+            strokeOpacity={0.44}
           />
-          {/* Lapisan 3: Inti garis cahaya kristal */}
+          {/* Lapisan 3: Inti garis cahaya teal brand CatatResik */}
           <motion.path
             d={strokePath}
             stroke={`url(#wave-stroke-${uid})`}
-            strokeWidth={isDesktop ? 1.7 : 1.85}
+            strokeWidth={isDesktop ? 1.85 : 2}
             strokeLinecap="round"
             strokeLinejoin="round"
           />
@@ -382,16 +382,16 @@ export function GlassyNavTabs({
               href={item.href}
               aria-current={active ? "page" : undefined}
               onMouseEnter={() => setHoveredIndex(idx)}
-              className={`group press-feedback relative z-10 inline-flex h-[42px] items-center justify-center gap-2 rounded-full px-4 text-[13px] font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5EEAD4]/80 focus-visible:ring-inset ${
+              className={`group press-feedback relative z-10 inline-flex h-[42px] items-center justify-center gap-2 rounded-full px-4 text-[13px] font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/60 focus-visible:ring-inset ${
                 active
-                  ? "text-[#F0FDFA]"
-                  : "text-[#E2E8F0]/75 hover:text-[#FFFFFF]"
+                  ? "text-[#0F766E]"
+                  : "text-[#525B65] hover:text-[#111827]"
               }`}
             >
-              {/* Sorotan hover kaca lembut untuk tab non-aktif */}
+              {/* Sorotan hover kaca mint lembut untuk tab non-aktif */}
               <span
                 aria-hidden="true"
-                className={`pointer-events-none absolute inset-x-1 inset-y-1 rounded-full bg-[#FFFFFF]/[0.07] transition-opacity duration-200 ${
+                className={`pointer-events-none absolute inset-x-1 inset-y-1 rounded-full bg-[#0F766E]/[0.06] transition-opacity duration-200 ${
                   hovered ? "opacity-100" : "opacity-0"
                 }`}
               />
@@ -400,8 +400,8 @@ export function GlassyNavTabs({
                 <Icon
                   className={`h-4 w-4 shrink-0 transition-transform duration-200 ${
                     active
-                      ? "text-[#7DF9E8] -translate-y-[0.5px] drop-shadow-[0_0_8px_rgba(94,234,212,0.72)]"
-                      : "text-[#CBD5E1]/85 group-hover:-translate-y-[1px] group-hover:text-[#99F6E4]"
+                      ? "-translate-y-[0.5px] text-[#0F766E] drop-shadow-[0_0_6px_rgba(20,184,166,0.45)]"
+                      : "text-[#525B65] group-hover:-translate-y-[1px] group-hover:text-[#0F766E]"
                   }`}
                   strokeWidth={active ? 2.3 : 1.9}
                 />
@@ -410,15 +410,15 @@ export function GlassyNavTabs({
               <span className="relative whitespace-nowrap tracking-[-0.01em]">{item.label}</span>
 
               {badgeCount > 0 && (
-                <span className="num-tabular relative inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-gradient-to-br from-[#FB923C] to-[#EA580C] px-1.5 text-[10px] font-bold text-[#FFFFFF] shadow-[0_0_10px_rgba(251,146,60,0.55)] ring-1 ring-[#FFFFFF]/35">
+                <span className="num-tabular relative inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full border border-[#F59E0B]/35 bg-[#FEF3C7] px-1.5 text-[10px] font-bold text-[#B45309] shadow-[0_0_8px_rgba(245,158,11,0.28)]">
                   {badgeCount > 99 ? "99+" : badgeCount}
                 </span>
               )}
 
-              {/* Titik pendar mikro pada tab aktif */}
+              {/* Titik pendar mikro teal pada tab aktif */}
               <span
                 aria-hidden="true"
-                className={`pointer-events-none absolute bottom-[3px] left-1/2 h-[3.5px] w-[3.5px] -translate-x-1/2 rounded-full bg-[#7DF9E8] shadow-[0_0_8px_#2DD4BF] transition-all duration-200 ${
+                className={`pointer-events-none absolute bottom-[3px] left-1/2 h-[4px] w-[4px] -translate-x-1/2 rounded-full bg-[#0D9488] shadow-[0_0_8px_rgba(20,184,166,0.9)] transition-all duration-200 ${
                   active ? "scale-100 opacity-100" : "scale-0 opacity-0"
                 }`}
               />
@@ -435,21 +435,21 @@ export function GlassyNavTabs({
             }}
             href={item.href}
             aria-current={active ? "page" : undefined}
-            className={`group press-feedback relative z-10 flex h-[56px] flex-col items-center justify-center rounded-full px-2 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5EEAD4]/80 focus-visible:ring-inset ${
-              active ? "text-[#FFFFFF]" : "text-[#E2E8F0]/72 active:text-[#FFFFFF]"
+            className={`group press-feedback relative z-10 flex h-[56px] flex-col items-center justify-center rounded-full px-2 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/60 focus-visible:ring-inset ${
+              active ? "text-[#0F766E]" : "text-[#525B65] active:text-[#111827]"
             }`}
           >
             <span className="relative flex items-center justify-center">
               <Icon
                 className={`h-[20px] w-[20px] transition-transform duration-200 ${
                   active
-                    ? "-translate-y-[1px] text-[#99F6E4] drop-shadow-[0_0_9px_rgba(94,234,212,0.75)]"
-                    : "text-[#E2E8F0]/80"
+                    ? "-translate-y-[1px] text-[#0F766E] drop-shadow-[0_0_7px_rgba(20,184,166,0.48)]"
+                    : "text-[#525B65]"
                 }`}
-                strokeWidth={active ? 2.25 : 1.85}
+                strokeWidth={active ? 2.3 : 1.9}
               />
               {badgeCount > 0 && (
-                <span className="num-tabular absolute -top-1.5 -right-3 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-gradient-to-br from-[#FB923C] to-[#EA580C] px-1 text-[9.5px] font-bold text-[#FFFFFF] shadow-[0_0_10px_rgba(251,146,60,0.6)] ring-1 ring-[#0F2321]">
+                <span className="num-tabular absolute -top-1.5 -right-3 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#B45309] px-1 text-[9.5px] font-bold text-[#FFFFFF] shadow-[0_0_8px_rgba(180,83,9,0.45)] ring-1 ring-[#FFFFFF]">
                   {badgeCount > 99 ? "99+" : badgeCount}
                 </span>
               )}
@@ -458,14 +458,14 @@ export function GlassyNavTabs({
             {/* Titik pendar ciri khas Glassy Navigation Tabs V5 di antara ikon & label */}
             <span
               aria-hidden="true"
-              className={`my-[2.5px] h-[3.5px] w-[3.5px] rounded-full bg-[#7DF9E8] shadow-[0_0_8px_#2DD4BF] transition-all duration-200 ${
+              className={`my-[2.5px] h-[4px] w-[4px] rounded-full bg-[#0D9488] shadow-[0_0_8px_rgba(20,184,166,0.9)] transition-all duration-200 ${
                 active ? "scale-100 opacity-100" : "scale-0 opacity-0"
               }`}
             />
 
             <span
               className={`text-[11px] leading-none font-semibold tracking-[-0.01em] transition-colors duration-200 ${
-                active ? "text-[#F0FDFA]" : "text-[#CBD5E1]/78"
+                active ? "text-[#0F766E]" : "text-[#525B65]"
               }`}
             >
               {item.shortLabel}
