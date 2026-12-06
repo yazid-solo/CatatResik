@@ -31,6 +31,7 @@ import type { CompressedImageResult } from "@/lib/media";
 import { SPRING_TOAST } from "@/lib/motion-presets";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { ProofKind, ReportSummary, Shop, Transaction } from "@/lib/types";
+import { clearShopViewCache, patchTransactionInViewCache } from "@/lib/view-cache";
 import type { WaTemplateId } from "@/lib/whatsapp";
 
 export interface ExtractingStatus {
@@ -165,13 +166,17 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const applyPatchedTransaction = useCallback((updated: Transaction) => {
-    setLastPatchedTransaction(updated);
-    setWaModalTx((curr) => (curr?.id === updated.id ? updated : curr));
-    setSmartToast((curr) =>
-      curr?.transaction?.id === updated.id ? { ...curr, transaction: updated } : curr,
-    );
-  }, []);
+  const applyPatchedTransaction = useCallback(
+    (updated: Transaction) => {
+      patchTransactionInViewCache(shop?.id, updated);
+      setLastPatchedTransaction(updated);
+      setWaModalTx((curr) => (curr?.id === updated.id ? updated : curr));
+      setSmartToast((curr) =>
+        curr?.transaction?.id === updated.id ? { ...curr, transaction: updated } : curr,
+      );
+    },
+    [shop?.id],
+  );
 
   const fetchSummary = useCallback(async () => {
     setLoadingSummary(true);
@@ -225,6 +230,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       .catch((err: unknown) => {
         if (!active) return;
         if (err instanceof ApiError && err.status === 401) {
+          clearShopViewCache();
           router.replace("/login?reason=session_expired");
           return;
         }
@@ -643,6 +649,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    clearShopViewCache();
     if (isSupabaseConfigured()) {
       await getSupabaseBrowserClient().auth.signOut();
     }

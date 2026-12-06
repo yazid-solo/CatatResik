@@ -1,7 +1,6 @@
 "use client";
 
 import { ArrowRight, Banknote, CreditCard, Wallet } from "lucide-react";
-import { motion } from "motion/react";
 import Link from "next/link";
 
 import { RevealSequence } from "@/components/RevealSequence";
@@ -12,7 +11,6 @@ import {
   formatIsoMonthYearLabel,
   formatRupiah,
 } from "@/lib/format";
-import { EASE_OUT_EXPO } from "@/lib/motion-presets";
 import type { ReportSummary } from "@/lib/types";
 
 interface DailyCloseCardProps {
@@ -46,14 +44,11 @@ export function DailyCloseCard({ summary, shopName }: DailyCloseCardProps) {
       : summary.daily_breakdown;
 
   return (
-    <motion.section
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.34, ease: EASE_OUT_EXPO }}
+    <section
       aria-label="Rekonsiliasi Tutup Kas"
       className="ledger-card overflow-hidden"
     >
-      <RevealSequence immediate stagger={0.055} yOffset={12}>
+      <RevealSequence immediate stagger={0.045} yOffset={10}>
         {/* Kepala struk */}
         <div data-reveal-item className="border-b border-dashed border-[#E5E7E2] bg-[#FFFFFF] px-4 py-4 sm:px-5">
           <p className="text-[11px] font-bold uppercase tracking-wider text-[#0F766E]">
@@ -220,7 +215,7 @@ export function DailyCloseCard({ summary, shopName }: DailyCloseCardProps) {
                 return (
                   <div
                     key={day.cash_date}
-                    className="ledger-card-interactive flex items-center justify-between gap-2 rounded-[10px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 py-2 text-xs transition-[transform,border-color,box-shadow] duration-200"
+                    className="ledger-card-lift flex items-center justify-between gap-2 rounded-[10px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 py-2 text-xs"
                   >
                     <div>
                       <p className="font-semibold text-[#111827]">
@@ -252,6 +247,6 @@ export function DailyCloseCard({ summary, shopName }: DailyCloseCardProps) {
           </div>
         ) : null}
       </RevealSequence>
-    </motion.section>
+    </section>
   );
 }

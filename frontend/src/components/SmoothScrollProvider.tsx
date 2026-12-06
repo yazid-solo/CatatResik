@@ -15,13 +15,15 @@ gsap.registerPlugin(ScrollTrigger);
  * Provider smooth scroll global (`Lenis`) tersinkron penuh ke `GSAP ScrollTrigger`
  * sekaligus membungkus `<MotionConfig reducedMotion="user">` untuk seluruh `motion/react`.
  *
- * Fitur pro-webapp:
- * - Inersia halus (`lerp: 0.09`, `smoothWheel: true`) + sinkron `lenis.on("scroll", ScrollTrigger.update)`
- * - Dijalankan satu detak frame lewat `gsap.ticker` dengan `lagSmoothing(0)` (anti jitter)
- * - Auto-pause (`lenis.stop()`) saat modal/sheet `[role="dialog"][aria-modal="true"]` terbuka
- *   agar scroll background terkunci rapi, sementara scroll internal `[data-lenis-prevent]` tetap mulus
- * - Auto-resize via `ResizeObserver` saat tinggi halaman berubah dinamis (filter/accordion/paginasi)
- * - Menghormati `prefers-reduced-motion: reduce` dan membersihkan seluruh listener saat unmount
+ * Optimasi pro-webapp:
+ * - Inersia responsif & mulus (`lerp: 0.115`, `wheelMultiplier: 1`, `smoothWheel: true`)
+ *   tersinkron satu detak frame lewat `gsap.ticker` dengan `lagSmoothing(0)` (anti jitter)
+ * - Perangkat sentuh mempertahankan scroll inersia native 120Hz tanpa hambatan
+ * - Auto-pause (`lenis.stop()`) saat modal/sheet `[role="dialog"][aria-modal="true"]` terbuka,
+ *   sementara container `[data-lenis-prevent]` tetap bergulir lancar
+ * - `ResizeObserver` memperbarui batas Lenis pada rAF & men-debounce `ScrollTrigger.refresh()`
+ *   (280ms) agar tidak pernah memicu reflow sinkron di tengah animasi spring/kartu
+ * - Reset posisi scroll rapi saat berpindah rute, menghormati `prefers-reduced-motion: reduce`
  */
 export function SmoothScrollProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -37,8 +39,8 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
     }
 
     const lenis = new Lenis({
-      lerp: 0.09,
-      wheelMultiplier: 0.95,
+      lerp: 0.115,
+      wheelMultiplier: 1,
       smoothWheel: true,
       syncTouch: false,
       autoRaf: false,
@@ -56,7 +58,7 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
     gsap.ticker.add(tickerCallback);
     gsap.ticker.lagSmoothing(0);
 
-    // Kunci scroll halaman utama secara otomatis saat dialog/modal aktif terbuka (dikoalesensi per frame agar ringan).
+    // Kunci scroll halaman utama secara otomatis saat dialog/modal aktif terbuka (dikoalesensi per frame).
     let modalLocked = false;
     let modalCheckRaf: number | null = null;
     const syncModalLock = () => {
@@ -82,7 +84,7 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
     mutationObserver.observe(document.body, { childList: true, subtree: true });
     syncModalLock();
 
-    // Perbarui batas scroll Lenis segera via rAF & debounce ScrollTrigger.refresh agar transisi tetap 120fps.
+    // Perbarui batas scroll Lenis segera via rAF & debounce ScrollTrigger.refresh setelah animasi selesai.
     let resizeRaf: number | null = null;
     let refreshTimer: number | null = null;
     const resizeObserver = new ResizeObserver(() => {
@@ -98,7 +100,7 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
       refreshTimer = window.setTimeout(() => {
         refreshTimer = null;
         ScrollTrigger.refresh();
-      }, 180);
+      }, 280);
     });
     resizeObserver.observe(document.body);
 
@@ -125,19 +127,27 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
     if (typeof window === "undefined") return;
     if (lenisRef.current) {
       lenisRef.current.start();
-      lenisRef.current.scrollTo(0, { immediate: true });
+      lenisRef.current.scrollTo(0, { immediate: true, force: true });
+    } else if (window.scrollY > 0) {
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
     }
     const rafId = window.requestAnimationFrame(() => {
       lenisRef.current?.resize();
-      ScrollTrigger.refresh();
     });
-    return () => window.cancelAnimationFrame(rafId);
+    // Sinkronkan ScrollTrigger setelah transisi halaman selesai agar tidak memicu reflow mid-frame.
+    const refreshTimer = window.setTimeout(() => {
+      ScrollTrigger.refresh();
+    }, 280);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(refreshTimer);
+    };
   }, [pathname]);
 
   return (
     <MotionConfig
       reducedMotion="user"
-      transition={{ duration: 0.28, ease: EASE_OUT_EXPO }}
+      transition={{ duration: 0.26, ease: EASE_OUT_EXPO }}
     >
       {children}
     </MotionConfig>

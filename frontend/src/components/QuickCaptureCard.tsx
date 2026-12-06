@@ -41,7 +41,7 @@ export function QuickCaptureCard({ className = "" }: QuickCaptureCardProps) {
   return (
     <section
       aria-label="Panel input cepat"
-      className={`ledger-card flex flex-col justify-between p-4 sm:p-5 ${className}`}
+      className={`ledger-card ledger-card-lift flex flex-col justify-between p-4 sm:p-5 ${className}`}
     >
       <div>
         <p className="text-xs font-bold uppercase tracking-wider text-[#525B65]">Catat Cepat</p>

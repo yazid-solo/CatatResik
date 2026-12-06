@@ -4,7 +4,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { AlertCircle, Camera, Loader2, RefreshCw, Search, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useDashboard } from "@/components/DashboardProvider";
 import { PhotoCaptureButton } from "@/components/PhotoCaptureButton";
@@ -18,11 +18,17 @@ import { ApiError, listTransactions, type ListTransactionsParams } from "@/lib/a
 import { todayWIBISO } from "@/lib/format";
 import { CONTENT_TRANSITION, SPRING_TAB } from "@/lib/motion-presets";
 import type { Transaction } from "@/lib/types";
+import { getCachedView, setCachedView } from "@/lib/view-cache";
 
 gsap.registerPlugin(ScrollTrigger);
 
 type FeedScope = "today" | "recent" | "with_proof";
 const PAGE_SIZE = 50;
+
+interface CachedFeed {
+  items: Transaction[];
+  hasMore: boolean;
+}
 
 export default function CatatPage() {
   const {
@@ -49,15 +55,28 @@ export default function CatatPage() {
     updateCustomerWa,
   } = useDashboard();
 
-  const [mobileRecording, setMobileRecording] = useState(false);
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [loadingList, setLoadingList] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [hasMore, setHasMore] = useState(false);
-  const [listError, setListError] = useState<string | null>(null);
   const [scope, setScope] = useState<FeedScope>("today");
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+
+  const activeFeedKey = `${scope}:${debouncedSearch}`;
+  const initialCachedFeed = getCachedView<CachedFeed>(shop?.id, `feed:${activeFeedKey}`);
+
+  const [mobileRecording, setMobileRecording] = useState(false);
+  const [transactions, setTransactions] = useState<Transaction[]>(
+    () => initialCachedFeed?.items ?? [],
+  );
+  const [hasMore, setHasMore] = useState<boolean>(() => initialCachedFeed?.hasMore ?? false);
+  const [resolvedFeedKey, setResolvedFeedKey] = useState<string>(() =>
+    initialCachedFeed ? activeFeedKey : "",
+  );
+  const resolvedFeedKeyRef = useRef<string>(initialCachedFeed ? activeFeedKey : "");
+  const [skipNextListAnim, setSkipNextListAnim] = useState<boolean>(() =>
+    Boolean(initialCachedFeed),
+  );
+  const [loadingList, setLoadingList] = useState<boolean>(() => initialCachedFeed === null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [listError, setListError] = useState<string | null>(null);
   const captureDisabled = Boolean(extracting) || extractCooldownSeconds > 0;
 
   useEffect(() => {
@@ -92,14 +111,40 @@ export default function CatatPage() {
   );
 
   const loadFeed = useCallback(
-    async (currentScope: FeedScope, currentSearch: string, signal?: AbortSignal) => {
+    async (
+      currentScope: FeedScope,
+      currentSearch: string,
+      shopId: string,
+      signal?: AbortSignal,
+    ) => {
+      const targetKey = `${currentScope}:${currentSearch}`;
+      const cached = getCachedView<CachedFeed>(shopId, `feed:${targetKey}`);
+      if (cached) {
+        const shouldSkip =
+          resolvedFeedKeyRef.current === targetKey || resolvedFeedKeyRef.current === "";
+        resolvedFeedKeyRef.current = targetKey;
+        setTransactions(cached.items);
+        setHasMore(cached.hasMore);
+        setSkipNextListAnim(shouldSkip);
+        setResolvedFeedKey(targetKey);
+      }
+
       setLoadingList(true);
       setListError(null);
       try {
         const res = await listTransactions(buildQueryParams(currentScope, currentSearch, 0), signal);
         if (signal?.aborted) return;
+        const nextHasMore = res.items.length >= PAGE_SIZE;
+        const shouldSkip = resolvedFeedKeyRef.current === targetKey;
+        resolvedFeedKeyRef.current = targetKey;
         setTransactions(res.items);
-        setHasMore(res.items.length >= PAGE_SIZE);
+        setHasMore(nextHasMore);
+        setCachedView<CachedFeed>(shopId, `feed:${targetKey}`, {
+          items: res.items,
+          hasMore: nextHasMore,
+        });
+        setSkipNextListAnim(shouldSkip);
+        setResolvedFeedKey(targetKey);
       } catch (err: unknown) {
         if (signal?.aborted || (err instanceof DOMException && err.name === "AbortError")) return;
         setListError(
@@ -117,7 +162,7 @@ export default function CatatPage() {
   useEffect(() => {
     if (!shop) return;
     const controller = new AbortController();
-    void loadFeed(scope, debouncedSearch, controller.signal);
+    void loadFeed(scope, debouncedSearch, shop.id, controller.signal);
     return () => controller.abort();
   }, [shop, loadFeed, scope, debouncedSearch, refreshVersion]);
 
@@ -128,28 +173,34 @@ export default function CatatPage() {
     );
   }, [lastPatchedTransaction]);
 
-  // Sinkronkan ScrollTrigger setiap kali jumlah kartu atau filter berubah.
+  // Sinkronkan ScrollTrigger setelah animasi kartu selesai (debounced agar tidak memicu reflow mid-frame).
   useEffect(() => {
-    const rafId = window.requestAnimationFrame(() => {
+    const timerId = window.setTimeout(() => {
       ScrollTrigger.refresh();
-    });
-    return () => window.cancelAnimationFrame(rafId);
-  }, [scope, debouncedSearch, transactions.length, loadingList]);
+    }, 260);
+    return () => window.clearTimeout(timerId);
+  }, [resolvedFeedKey, transactions.length, loadingList]);
 
   const handleLoadMore = async () => {
-    if (loadingMore || !hasMore) return;
+    if (loadingMore || !hasMore || !shop) return;
     setLoadingMore(true);
     setListError(null);
     try {
       const res = await listTransactions(
         buildQueryParams(scope, debouncedSearch, transactions.length),
       );
+      const nextHasMore = res.items.length >= PAGE_SIZE;
       setTransactions((prev) => {
         const seen = new Set(prev.map((item) => item.id));
         const nextItems = res.items.filter((item) => !seen.has(item.id));
-        return [...prev, ...nextItems];
+        const merged = [...prev, ...nextItems];
+        setCachedView<CachedFeed>(shop.id, `feed:${activeFeedKey}`, {
+          items: merged,
+          hasMore: nextHasMore,
+        });
+        return merged;
       });
-      setHasMore(res.items.length >= PAGE_SIZE);
+      setHasMore(nextHasMore);
     } catch (err: unknown) {
       setListError(
         err instanceof ApiError ? err.message : "Gagal memuat transaksi lebih lama.",
@@ -301,9 +352,13 @@ export default function CatatPage() {
           </div>
         )}
 
-        {/* Area Feed Buku Kas — mengisi penuh ruang panel kanan dengan rapi */}
-        <div className="mt-4 flex flex-1 flex-col">
-          {loadingList && transactions.length === 0 ? (
+        {/* Area Feed Buku Kas — mengisi penuh ruang panel kanan dengan transisi halus anti-flicker */}
+        <div className="relative mt-4 flex flex-1 flex-col">
+          {loadingList && resolvedFeedKey !== "" && (
+            <div aria-hidden="true" className="ledger-refresh-bar mb-3" />
+          )}
+
+          {loadingList && resolvedFeedKey === "" ? (
             <div className="space-y-3">
               {[0, 1, 2].map((idx) => (
                 <div
@@ -313,7 +368,11 @@ export default function CatatPage() {
               ))}
             </div>
           ) : transactions.length === 0 ? (
-            <div className="flex flex-1 flex-col items-center justify-center rounded-[14px] border border-dashed border-[#E5E7E2] bg-[#F7F8F6]/60 px-6 py-12 text-center">
+            <div
+              className={`flex flex-1 flex-col items-center justify-center rounded-[14px] border border-dashed border-[#E5E7E2] bg-[#F7F8F6]/60 px-6 py-12 text-center transition-opacity duration-200 ${
+                loadingList && resolvedFeedKey !== activeFeedKey ? "opacity-60" : "opacity-100"
+              }`}
+            >
               <p className="text-sm font-semibold text-[#111827] sm:text-[15px]">
                 {debouncedSearch
                   ? `Tidak ditemukan transaksi untuk "${debouncedSearch}".`
@@ -338,11 +397,20 @@ export default function CatatPage() {
               </p>
             </div>
           ) : (
-            <div className="space-y-3">
-              <StaggerList animateKey={`${scope}:${debouncedSearch}`} className="space-y-3">
-                {transactions.map((tx) => (
+            <div
+              className={`space-y-3 transition-opacity duration-200 ${
+                loadingList && resolvedFeedKey !== activeFeedKey ? "opacity-60" : "opacity-100"
+              }`}
+            >
+              <StaggerList
+                animateKey={resolvedFeedKey || activeFeedKey}
+                skipInitialAnimation={skipNextListAnim}
+                className="space-y-3"
+              >
+                {transactions.map((tx, idx) => (
                   <TransactionCard
                     key={tx.id}
+                    index={idx}
                     transaction={tx}
                     shopName={shop?.shop_name || "Laundry"}
                     attachingProof={attachingProofTxId === tx.id}

@@ -24,6 +24,7 @@ import { ApiError, downloadReportExcel, getReportSummary } from "@/lib/api-clien
 import { currentMonthWIB, formatYearMonthLabel, shiftYearMonth } from "@/lib/format";
 import { CONTENT_TRANSITION, EXPAND_TRANSITION, SPRING_TAB } from "@/lib/motion-presets";
 import type { ReportPeriod, ReportSummary } from "@/lib/types";
+import { getCachedView, setCachedView } from "@/lib/view-cache";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -55,6 +56,9 @@ export default function LaporanPage() {
   const [period, setPeriod] = useState<LaporanPeriod>("daily");
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonth);
   const [remoteSummaries, setRemoteSummaries] = useState<Record<string, ReportSummary>>({});
+  const [lastDisplayedSummary, setLastDisplayedSummary] = useState<ReportSummary | null>(
+    () => dailySummary,
+  );
   const [loadingRemote, setLoadingRemote] = useState(false);
   const [downloadingExcel, setDownloadingExcel] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -66,13 +70,19 @@ export default function LaporanPage() {
       selectedPeriod: Exclude<LaporanPeriod, "daily">,
       targetMonth: string | undefined,
       cacheKey: string,
+      shopId: string,
       signal?: AbortSignal,
     ) => {
+      const cached = getCachedView<ReportSummary>(shopId, `report:${cacheKey}`);
+      if (cached) {
+        setRemoteSummaries((prev) => (prev[cacheKey] ? prev : { ...prev, [cacheKey]: cached }));
+      }
       setLoadingRemote(true);
       setError(null);
       try {
         const data = await getReportSummary(selectedPeriod, signal, targetMonth);
         if (signal?.aborted) return;
+        setCachedView(shopId, `report:${cacheKey}`, data);
         setRemoteSummaries((prev) => ({ ...prev, [cacheKey]: data }));
       } catch (err: unknown) {
         if (signal?.aborted || (err instanceof DOMException && err.name === "AbortError")) return;
@@ -93,21 +103,35 @@ export default function LaporanPage() {
       period,
       period === "monthly" ? selectedMonth : undefined,
       remoteCacheKey,
+      shop.id,
       controller.signal,
     );
     return () => controller.abort();
   }, [shop, tab, period, selectedMonth, remoteCacheKey, loadRemoteSummary, refreshVersion]);
 
   useEffect(() => {
-    const rafId = window.requestAnimationFrame(() => {
+    const timerId = window.setTimeout(() => {
       ScrollTrigger.refresh();
-    });
-    return () => window.cancelAnimationFrame(rafId);
+    }, 260);
+    return () => window.clearTimeout(timerId);
   }, [tab, period, selectedMonth]);
 
   // Untuk periode harian, pakai langsung dailySummary dari DashboardProvider (tanpa double-fetch).
-  const summary = period === "daily" ? dailySummary : (remoteSummaries[remoteCacheKey] ?? null);
+  const activeSummary =
+    period === "daily"
+      ? dailySummary
+      : (remoteSummaries[remoteCacheKey] ??
+        getCachedView<ReportSummary>(shop?.id, `report:${remoteCacheKey}`));
+
+  useEffect(() => {
+    if (activeSummary) {
+      setLastDisplayedSummary(activeSummary);
+    }
+  }, [activeSummary]);
+
+  const summary = activeSummary ?? lastDisplayedSummary;
   const loading = period === "daily" ? loadingSummary : loadingRemote;
+  const isSwitchingPeriod = loading && !activeSummary && Boolean(lastDisplayedSummary);
 
   const isCurrentMonth = selectedMonth === currentMonth;
   const isPreviousMonth = selectedMonth === previousMonth;
@@ -221,9 +245,9 @@ export default function LaporanPage() {
       {tab === "tutup_kas" ? (
         <motion.div
           key="tab-tutup-kas"
-          initial={{ opacity: 0, y: 8 }}
+          initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
+          exit={{ opacity: 0, y: -4 }}
           transition={CONTENT_TRANSITION}
           className="space-y-4"
         >
@@ -384,10 +408,18 @@ export default function LaporanPage() {
             </div>
           )}
 
+          {loading && summary && <div aria-hidden="true" className="ledger-refresh-bar" />}
+
           {loading && !summary ? (
             <div className="ledger-card h-[340px] animate-pulse bg-[#FFFFFF] p-5" />
           ) : summary ? (
-            <DailyCloseCard summary={summary} shopName={shop?.shop_name || "Laundry"} />
+            <div
+              className={`transition-opacity duration-200 ${
+                isSwitchingPeriod ? "opacity-65" : "opacity-100"
+              }`}
+            >
+              <DailyCloseCard summary={summary} shopName={shop?.shop_name || "Laundry"} />
+            </div>
           ) : null}
 
           {/* Kartu Profil Akun Toko & Tombol Keluar (mudah diakses di HP maupun Desktop) */}
@@ -423,13 +455,13 @@ export default function LaporanPage() {
       ) : (
         <motion.div
           key="tab-daftar-harga"
-          initial={{ opacity: 0, y: 8 }}
+          initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
+          exit={{ opacity: 0, y: -4 }}
           transition={CONTENT_TRANSITION}
           className="flex flex-1 flex-col"
         >
-          <PriceCatalogManager onCatalogChanged={triggerRefresh} />
+          <PriceCatalogManager shopId={shop?.id} onCatalogChanged={triggerRefresh} />
         </motion.div>
       )}
       </AnimatePresence>

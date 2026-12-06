@@ -2,7 +2,9 @@
 
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
+
+import { useIsomorphicLayoutEffect } from "@/lib/motion-presets";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -25,7 +27,8 @@ interface RevealSequenceProps {
 
 /**
  * Container `GSAP + ScrollTrigger` untuk memunculkan elemen anak satu per satu secara berurutan.
- * - Menggunakan `gsap.context().revert()` agar 100% aman terhadap React Strict Mode
+ * - Memakai `useIsomorphicLayoutEffect` agar posisi awal diset SEBELUM paint pertama (anti-flicker)
+ * - Dibungkus `gsap.context().revert()` agar 100% aman terhadap React Strict Mode
  * - Memasang `clearProps: "transform,opacity"` setelah selesai agar tidak merusak `position: fixed`
  * - Menghormati `prefers-reduced-motion: reduce`
  */
@@ -34,14 +37,14 @@ export function RevealSequence({
   className = "",
   immediate = false,
   active = true,
-  yOffset = 18,
-  stagger = 0.065,
-  delay = 0.04,
+  yOffset = 14,
+  stagger = 0.05,
+  delay = 0.02,
   itemSelector = "[data-reveal-item]",
 }: RevealSequenceProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const el = containerRef.current;
     if (!el) return;
 
@@ -63,7 +66,7 @@ export function RevealSequence({
       const toVars: gsap.TweenVars = {
         y: 0,
         opacity: 1,
-        duration: 0.48,
+        duration: 0.42,
         stagger,
         delay,
         ease: "power3.out",
@@ -97,4 +100,3 @@ export function RevealSequence({
     </div>
   );
 }
-

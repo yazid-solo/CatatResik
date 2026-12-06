@@ -18,7 +18,7 @@ import { DashboardProvider, useDashboard } from "@/components/DashboardProvider"
 import { QuickCaptureCard } from "@/components/QuickCaptureCard";
 import { TodaySummaryCard } from "@/components/TodaySummaryCard";
 import { formatDateWIB } from "@/lib/format";
-import { EASE_OUT_EXPO, SPRING_TAB } from "@/lib/motion-presets";
+import { PAGE_TRANSITION, SPRING_TAB } from "@/lib/motion-presets";
 
 interface NavItem {
   href: string;
@@ -123,8 +123,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
                 <Link
                   key={item.href}
                   href={item.href}
-                  prefetch={false}
-                  className={`relative inline-flex min-h-[44px] items-center gap-2 rounded-[12px] px-3.5 text-sm font-semibold transition-colors ${
+                  className={`press-feedback relative inline-flex min-h-[44px] items-center gap-2 rounded-[12px] px-3.5 text-sm font-semibold transition-colors duration-200 ${
                     active
                       ? "text-[#0F766E]"
                       : "text-[#525B65] hover:bg-[#F7F8F6] hover:text-[#111827]"
@@ -154,8 +153,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
           <div className="flex shrink-0 items-center gap-2">
             <Link
               href="/laporan"
-              prefetch={false}
-              className="inline-flex min-h-[40px] items-center rounded-[10px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#0F766E] hover:bg-[#F0FDFA] lg:hidden"
+              className="press-feedback inline-flex min-h-[40px] items-center rounded-[10px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#0F766E] transition-colors duration-200 hover:border-[#0F766E]/35 hover:bg-[#F0FDFA] lg:hidden"
             >
               Tutup Kas
             </Link>
@@ -192,9 +190,9 @@ function DashboardShell({ children }: { children: ReactNode }) {
         {/* Kolom Kanan Desktop (8/12) / Konten Utama Mobile & Tablet (opacity-only agar tidak mengganggu position:fixed Sticky Dock) */}
         <motion.main
           key={pathname}
-          initial={{ opacity: 0 }}
+          initial={{ opacity: 0.01 }}
           animate={{ opacity: 1 }}
-          transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+          transition={PAGE_TRANSITION}
           className="flex min-w-0 flex-col lg:col-span-8 xl:col-span-8"
         >
           {children}
@@ -214,8 +212,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
-                prefetch={false}
-                className={`press-feedback relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[12px] text-[11px] font-semibold transition-colors ${
+                className={`press-feedback relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[12px] text-[11px] font-semibold transition-colors duration-200 ${
                   active ? "text-[#0F766E]" : "text-[#525B65]"
                 }`}
               >

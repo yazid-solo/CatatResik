@@ -6,7 +6,13 @@ import Link from "next/link";
 import { useId, useState } from "react";
 
 import { formatRupiah } from "@/lib/format";
-import { CONTENT_TRANSITION, EASE_OUT_EXPO, SPRING_TAB, useFinePointer } from "@/lib/motion-presets";
+import {
+  CONTENT_TRANSITION,
+  EASE_OUT_QUART,
+  HOVER_LIFT_TRANSITION,
+  SPRING_TAB,
+  useFinePointer,
+} from "@/lib/motion-presets";
 import type { ReportSummary } from "@/lib/types";
 
 interface TodaySummaryCardProps {
@@ -44,14 +50,14 @@ export function TodaySummaryCard({
 
   return (
     <motion.section
-      initial={{ opacity: 0, y: 12 }}
+      initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.36, ease: EASE_OUT_EXPO }}
+      transition={{ duration: 0.32, ease: EASE_OUT_QUART }}
       whileHover={
         finePointer
           ? {
               y: -2,
-              transition: { duration: 0.18, ease: EASE_OUT_EXPO },
+              transition: HOVER_LIFT_TRANSITION,
             }
           : undefined
       }

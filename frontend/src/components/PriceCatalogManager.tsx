@@ -29,6 +29,7 @@ import {
   UNIT_LABEL,
 } from "@/lib/format";
 import {
+  HOVER_LIFT_TRANSITION,
   OVERLAY_TRANSITION,
   SPRING_LAYOUT,
   SPRING_SHEET,
@@ -42,8 +43,10 @@ import type {
   ServicePriceInput,
   ServiceUnit,
 } from "@/lib/types";
+import { getCachedView, setCachedView } from "@/lib/view-cache";
 
 interface PriceCatalogManagerProps {
+  shopId?: string | null;
   onCatalogChanged?: () => void;
 }
 
@@ -123,9 +126,11 @@ function parseAliases(raw: string): string[] {
  * Memuat `GET /api/v1/prices?include_inactive=true` agar layanan aktif maupun draft non-aktif
  * tetap tampil dan bisa diisi tarif lalu diaktifkan oleh pemilik usaha.
  */
-export function PriceCatalogManager({ onCatalogChanged }: PriceCatalogManagerProps) {
-  const [prices, setPrices] = useState<ServicePrice[]>([]);
-  const [loading, setLoading] = useState(true);
+export function PriceCatalogManager({ shopId, onCatalogChanged }: PriceCatalogManagerProps) {
+  const initialCachedPrices = getCachedView<ServicePrice[]>(shopId, "prices:all");
+  const [prices, setPrices] = useState<ServicePrice[]>(() => initialCachedPrices ?? []);
+  const [loading, setLoading] = useState<boolean>(() => initialCachedPrices === null);
+  const [hydratedFromCache] = useState<boolean>(() => initialCachedPrices !== null);
   const [error, setError] = useState<string | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -144,12 +149,13 @@ export function PriceCatalogManager({ onCatalogChanged }: PriceCatalogManagerPro
     try {
       const data = await listPrices(true);
       setPrices(data);
+      setCachedView(shopId, "prices:all", data);
     } catch (err: unknown) {
       setError(err instanceof ApiError ? err.message : "Gagal memuat daftar harga layanan.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [shopId]);
 
   useEffect(() => {
     void fetchPrices();
@@ -350,6 +356,10 @@ export function PriceCatalogManager({ onCatalogChanged }: PriceCatalogManagerPro
         </div>
       )}
 
+      {loading && prices.length > 0 && (
+        <div aria-hidden="true" className="ledger-refresh-bar" />
+      )}
+
       {loading && prices.length === 0 ? (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
           {[0, 1, 2, 3].map((idx) => (
@@ -369,9 +379,10 @@ export function PriceCatalogManager({ onCatalogChanged }: PriceCatalogManagerPro
       ) : (
         <StaggerList
           animateKey="price-catalog"
+          skipInitialAnimation={hydratedFromCache}
           className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2"
         >
-          {prices.map((item) => {
+          {prices.map((item, idx) => {
             const isBusy = busyId === item.id;
             const isDraft = !item.is_active;
 
@@ -379,13 +390,14 @@ export function PriceCatalogManager({ onCatalogChanged }: PriceCatalogManagerPro
               <motion.article
                 key={item.id}
                 layout="position"
+                custom={idx}
                 variants={STAGGER_CARD_VARIANTS}
                 whileHover={
                   finePointer
                     ? {
-                      y: -2.5,
-                      transition: { duration: 0.18, ease: [0.22, 1, 0.36, 1] },
-                    }
+                        y: -2,
+                        transition: HOVER_LIFT_TRANSITION,
+                      }
                     : undefined
                 }
                 transition={{ layout: SPRING_LAYOUT }}

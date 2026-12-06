@@ -20,7 +20,12 @@ import { useState, type FormEvent } from "react";
 import { ProofViewerModal } from "@/components/ProofViewerModal";
 import { STAGGER_CARD_VARIANTS } from "@/components/StaggerList";
 import { ApiError } from "@/lib/api-client";
-import { EXPAND_TRANSITION, SPRING_LAYOUT, useFinePointer } from "@/lib/motion-presets";
+import {
+  EXPAND_TRANSITION,
+  HOVER_LIFT_TRANSITION,
+  SPRING_LAYOUT,
+  useFinePointer,
+} from "@/lib/motion-presets";
 import {
   daysSince,
   formatDaysAgo,
@@ -46,6 +51,8 @@ import {
 interface TransactionCardProps {
   transaction: Transaction;
   shopName: string;
+  /** Urutan kartu di dalam daftar untuk stagger masuk terukur (maks 8 kartu pertama). */
+  index?: number;
   /** Tampilkan baris aksi operasional lengkap (Tab 2 Tunggakan & Status). */
   showActions?: boolean;
   attachingProof?: boolean;
@@ -65,6 +72,7 @@ const PAY_METHODS: PaymentMethod[] = ["TUNAI", "QRIS", "TRANSFER"];
 export function TransactionCard({
   transaction,
   shopName,
+  index = 0,
   showActions = false,
   attachingProof = false,
   onPay,
@@ -175,12 +183,13 @@ export function TransactionCard({
     <>
       <motion.article
         layout="position"
+        custom={index}
         variants={STAGGER_CARD_VARIANTS}
         whileHover={
           finePointer
             ? {
-                y: -2.5,
-                transition: { duration: 0.18, ease: [0.22, 1, 0.36, 1] },
+                y: -2,
+                transition: HOVER_LIFT_TRANSITION,
               }
             : undefined
         }

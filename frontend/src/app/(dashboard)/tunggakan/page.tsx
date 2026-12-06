@@ -4,7 +4,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { AlertCircle, RefreshCw, Search, X } from "lucide-react";
 import { motion } from "motion/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useDashboard } from "@/components/DashboardProvider";
 import { SplitWords } from "@/components/SplitWords";
@@ -19,10 +19,15 @@ import {
 import { formatRupiah, transactionTitle } from "@/lib/format";
 import { SPRING_TAB } from "@/lib/motion-presets";
 import type { LaundryStatus, PaymentMethod, Transaction } from "@/lib/types";
+import { getCachedView, setCachedView } from "@/lib/view-cache";
 
 gsap.registerPlugin(ScrollTrigger);
 
 type TunggakanFilter = "unpaid" | "stale_unpicked" | "in_progress";
+
+interface CachedTunggakan {
+  items: Transaction[];
+}
 
 interface FilterDef {
   id: TunggakanFilter;
@@ -68,8 +73,17 @@ export default function TunggakanPage() {
   const [activeFilter, setActiveFilter] = useState<TunggakanFilter>("unpaid");
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [items, setItems] = useState<Transaction[]>([]);
-  const [loading, setLoading] = useState(true);
+
+  const activeQueryKey = `${activeFilter}:${debouncedSearch}`;
+  const initialCached = getCachedView<CachedTunggakan>(shop?.id, `tunggakan:${activeQueryKey}`);
+
+  const [items, setItems] = useState<Transaction[]>(() => initialCached?.items ?? []);
+  const [resolvedKey, setResolvedKey] = useState<string>(() =>
+    initialCached ? activeQueryKey : "",
+  );
+  const resolvedKeyRef = useRef<string>(initialCached ? activeQueryKey : "");
+  const [skipNextListAnim, setSkipNextListAnim] = useState<boolean>(() => Boolean(initialCached));
+  const [loading, setLoading] = useState<boolean>(() => initialCached === null);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -81,7 +95,17 @@ export default function TunggakanPage() {
   }, [searchInput]);
 
   const loadList = useCallback(
-    async (filter: TunggakanFilter, search: string, signal?: AbortSignal) => {
+    async (filter: TunggakanFilter, search: string, shopId: string, signal?: AbortSignal) => {
+      const targetKey = `${filter}:${search}`;
+      const cached = getCachedView<CachedTunggakan>(shopId, `tunggakan:${targetKey}`);
+      if (cached) {
+        const shouldSkip = resolvedKeyRef.current === targetKey || resolvedKeyRef.current === "";
+        resolvedKeyRef.current = targetKey;
+        setItems(cached.items);
+        setSkipNextListAnim(shouldSkip);
+        setResolvedKey(targetKey);
+      }
+
       setLoading(true);
       setError(null);
       try {
@@ -97,7 +121,12 @@ export default function TunggakanPage() {
           signal,
         );
         if (signal?.aborted) return;
+        const shouldSkip = resolvedKeyRef.current === targetKey;
+        resolvedKeyRef.current = targetKey;
         setItems(res.items);
+        setCachedView<CachedTunggakan>(shopId, `tunggakan:${targetKey}`, { items: res.items });
+        setSkipNextListAnim(shouldSkip);
+        setResolvedKey(targetKey);
       } catch (err: unknown) {
         if (signal?.aborted || (err instanceof DOMException && err.name === "AbortError")) return;
         setError(
@@ -115,7 +144,7 @@ export default function TunggakanPage() {
   useEffect(() => {
     if (!shop) return;
     const controller = new AbortController();
-    void loadList(activeFilter, debouncedSearch, controller.signal);
+    void loadList(activeFilter, debouncedSearch, shop.id, controller.signal);
     return () => controller.abort();
   }, [shop, activeFilter, debouncedSearch, loadList, refreshVersion]);
 
@@ -127,11 +156,11 @@ export default function TunggakanPage() {
   }, [lastPatchedTransaction]);
 
   useEffect(() => {
-    const rafId = window.requestAnimationFrame(() => {
+    const timerId = window.setTimeout(() => {
       ScrollTrigger.refresh();
-    });
-    return () => window.cancelAnimationFrame(rafId);
-  }, [activeFilter, debouncedSearch, items.length, loading]);
+    }, 260);
+    return () => window.clearTimeout(timerId);
+  }, [resolvedKey, items.length, loading]);
 
   const totalNominal = useMemo(
     () => items.reduce((sum, tx) => sum + tx.total_idr, 0),
@@ -306,8 +335,12 @@ export default function TunggakanPage() {
         </div>
       )}
 
-      <div className="mt-4 flex flex-1 flex-col">
-        {loading && items.length === 0 ? (
+      <div className="relative mt-4 flex flex-1 flex-col">
+        {loading && resolvedKey !== "" && (
+          <div aria-hidden="true" className="ledger-refresh-bar mb-3" />
+        )}
+
+        {loading && resolvedKey === "" ? (
           <div className="space-y-3">
             {[0, 1, 2].map((idx) => (
               <div
@@ -317,7 +350,11 @@ export default function TunggakanPage() {
             ))}
           </div>
         ) : items.length === 0 ? (
-          <div className="flex flex-1 flex-col items-center justify-center rounded-[14px] border border-dashed border-[#E5E7E2] bg-[#F7F8F6]/60 px-6 py-12 text-center">
+          <div
+            className={`flex flex-1 flex-col items-center justify-center rounded-[14px] border border-dashed border-[#E5E7E2] bg-[#F7F8F6]/60 px-6 py-12 text-center transition-opacity duration-200 ${
+              loading && resolvedKey !== activeQueryKey ? "opacity-60" : "opacity-100"
+            }`}
+          >
             <p className="text-sm font-bold text-[#111827] sm:text-[15px]">
               {activeFilterMeta.emptyTitle}
             </p>
@@ -326,22 +363,33 @@ export default function TunggakanPage() {
             </p>
           </div>
         ) : (
-          <StaggerList animateKey={`${activeFilter}:${debouncedSearch}`} className="space-y-3">
-            {items.map((tx) => (
-              <TransactionCard
-                key={tx.id}
-                transaction={tx}
-                shopName={shop?.shop_name || "Laundry"}
-                showActions
-                attachingProof={attachingProofTxId === tx.id}
-                onPay={handlePay}
-                onUpdateStatus={handleStatusUpdate}
-                onUpdateContact={(target, nextWa) => updateCustomerWa(target.id, nextWa)}
-                onAttachProof={openAttachProofCamera}
-                onOpenWhatsApp={openWhatsAppModal}
-              />
-            ))}
-          </StaggerList>
+          <div
+            className={`transition-opacity duration-200 ${
+              loading && resolvedKey !== activeQueryKey ? "opacity-60" : "opacity-100"
+            }`}
+          >
+            <StaggerList
+              animateKey={resolvedKey || activeQueryKey}
+              skipInitialAnimation={skipNextListAnim}
+              className="space-y-3"
+            >
+              {items.map((tx, idx) => (
+                <TransactionCard
+                  key={tx.id}
+                  index={idx}
+                  transaction={tx}
+                  shopName={shop?.shop_name || "Laundry"}
+                  showActions
+                  attachingProof={attachingProofTxId === tx.id}
+                  onPay={handlePay}
+                  onUpdateStatus={handleStatusUpdate}
+                  onUpdateContact={(target, nextWa) => updateCustomerWa(target.id, nextWa)}
+                  onAttachProof={openAttachProofCamera}
+                  onOpenWhatsApp={openWhatsAppModal}
+                />
+              ))}
+            </StaggerList>
+          </div>
         )}
       </div>
     </section>

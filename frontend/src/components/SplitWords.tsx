@@ -2,7 +2,9 @@
 
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
+
+import { useIsomorphicLayoutEffect } from "@/lib/motion-presets";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -20,9 +22,10 @@ interface SplitWordsProps {
 
 /**
  * Reveal teks per kata bergaya editorial memakai `GSAP + ScrollTrigger` (`once: true`).
- * - Tiap kata dibungkus `inline-block` di dalam mask `overflow-hidden` (dengan ruang descender aman)
+ * - Memakai `useIsomorphicLayoutEffect` agar koordinat awal diterapkan SEBELUM paint pertama (0 kedipan)
+ * - Tiap kata dibungkus `inline-block` di dalam mask `overflow-hidden` (aman bagi descender g/y/p)
  * - Elemen induk membawa `aria-label` berisi kalimat utuh agar tetap ramah screen reader
- * - Dibungkus `gsap.context().revert()` agar kebal React Strict Mode & tidak macet di opacity 0
+ * - Dibungkus `gsap.context().revert()` + `clearProps: "transform,opacity"` (kebal Strict Mode)
  * - Menghormati `prefers-reduced-motion: reduce`
  */
 export function SplitWords({
@@ -31,12 +34,12 @@ export function SplitWords({
   className = "",
   immediate = false,
   delay = 0,
-  stagger = 0.045,
+  stagger = 0.036,
 }: SplitWordsProps) {
   const containerRef = useRef<HTMLElement | null>(null);
   const words = text.trim().split(/\s+/).filter(Boolean);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const el = containerRef.current;
     if (!el || words.length === 0) return;
 
@@ -52,9 +55,8 @@ export function SplitWords({
 
       const vars: gsap.TweenVars = {
         yPercent: 0,
-        rotate: 0,
         opacity: 1,
-        duration: 0.56,
+        duration: 0.44,
         stagger,
         delay,
         ease: "power3.out",
@@ -72,10 +74,8 @@ export function SplitWords({
       gsap.fromTo(
         targets,
         {
-          yPercent: 112,
-          rotate: 1.2,
+          yPercent: 105,
           opacity: 0,
-          transformOrigin: "0% 100%",
         },
         vars,
       );
@@ -94,8 +94,9 @@ export function SplitWords({
         <span
           key={`${word}-${index}`}
           aria-hidden="true"
-          className={`inline-block overflow-hidden py-[0.06em] -my-[0.06em] align-bottom ${index < words.length - 1 ? "mr-[0.26em]" : ""
-            }`}
+          className={`inline-block overflow-hidden py-[0.06em] -my-[0.06em] align-bottom ${
+            index < words.length - 1 ? "mr-[0.26em]" : ""
+          }`}
         >
           <span data-split-word className="inline-block will-change-transform">
             {word}
