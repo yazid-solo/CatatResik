@@ -79,6 +79,45 @@ function waitMs(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
+function isRearCameraLabel(label: string): boolean {
+  const lower = label.toLowerCase();
+  return (
+    lower.includes("back") ||
+    lower.includes("rear") ||
+    lower.includes("environment") ||
+    lower.includes("belakang")
+  );
+}
+
+function isFrontCameraLabel(label: string): boolean {
+  const lower = label.toLowerCase();
+  return lower.includes("front") || lower.includes("user") || lower.includes("depan");
+}
+
+/** Urutkan kandidat lensa belakang (utamakan lensa utama `camera2 0` / wide yang terhubung ke lampu LED fisik). */
+function sortRearCandidates(devices: MediaDeviceInfo[], excludeDeviceId: string | null): MediaDeviceInfo[] {
+  const rearOnly = devices.filter(
+    (d) =>
+      d.kind === "videoinput" &&
+      d.deviceId &&
+      d.deviceId !== excludeDeviceId &&
+      !isFrontCameraLabel(d.label || ""),
+  );
+
+  const score = (label: string): number => {
+    const lower = label.toLowerCase();
+    let pts = 0;
+    if (isRearCameraLabel(lower)) pts += 10;
+    if (/\b0\b/.test(lower) || lower.includes("main") || lower.includes("wide")) pts += 5;
+    if (lower.includes("ultra") || lower.includes("tele") || lower.includes("macro") || lower.includes("depth")) {
+      pts -= 4;
+    }
+    return pts;
+  };
+
+  return [...rearOnly].sort((a, b) => score(b.label || "") - score(a.label || ""));
+}
+
 async function tryApplyTorchConstraint(track: MediaStreamTrack, enabled: boolean): Promise<boolean> {
   if (typeof track.applyConstraints !== "function") return false;
   const verifyApplied = (): boolean => {
@@ -90,30 +129,39 @@ async function tryApplyTorchConstraint(track: MediaStreamTrack, enabled: boolean
     return Boolean(caps?.torch);
   };
 
-  try {
-    await track.applyConstraints({
-      advanced: [{ torch: enabled } as ExtendedVideoConstraintSet],
-    });
-    if (verifyApplied()) return true;
-  } catch {
-    // Coba format constraint langsung sebagai cadangan.
-  }
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      await track.applyConstraints({
+        advanced: [{ torch: enabled } as ExtendedVideoConstraintSet],
+      });
+      if (verifyApplied()) return true;
+    } catch {
+      // Coba format constraint langsung sebagai cadangan.
+    }
 
-  try {
-    await track.applyConstraints({ torch: enabled } as ExtendedVideoConstraintSet);
-    return verifyApplied();
-  } catch {
-    return false;
+    try {
+      await track.applyConstraints({ torch: enabled } as ExtendedVideoConstraintSet);
+      if (verifyApplied()) return true;
+    } catch {
+      // Lanjut ke retry singkat bila sensor Camera2 baru selesai inisialisasi.
+    }
+
+    if (attempt === 0) {
+      await waitMs(80);
+    }
   }
+  return false;
 }
 
 /**
- * Modal Kamera Langsung (`getUserMedia`) yang responsif & konsisten di HP (Android/iOS) maupun Desktop:
- * - **Balik Kamera 1-Klik**: di HP langsung membalik kamera belakang <-> depan lewat `facingMode`
- *   tanpa berputar melewati lensa zoom/telephoto/macro tambahan.
- * - **Flash Fisik + Screen-Flash Adaptif**:
- *   - Pada kamera belakang HP: menyalakan LED flash fisik (`torch`) atau shutter flash (`fillLightMode: "flash"`).
- *   - Pada kamera depan HP / laptop: menyalakan cahaya layar terang (front screen-flash) + pencerah foto nota.
+ * Modal Kamera Langsung (`getUserMedia`) lintas HP (Android/iOS) & Desktop:
+ * - **Balik Kamera 1-Klik**: di HP langsung membalik kamera belakang <-> depan tanpa berputar ke lensa zoom/macro.
+ * - **Flash Fisik Belakang vs Lampu Layar Depan**:
+ *   - Saat kamera mengarah ke **belakang** di HP: tombol **Flash** menyalakan **lampu senter LED fisik HP**
+ *     (otomatis mencari lensa belakang utama yang memiliki LED pada HP multi-lensa seperti Samsung/Xiaomi)
+ *     atau memicu *shutter flash* saat memotret — **TIDAK** memutihkan atau mencerahkan layar HP.
+ *   - Saat kamera mengarah ke **depan** (atau webcam laptop): tombol **Lampu Layar** menyalakan cahaya layar putih
+ *     terang (*front screen-flash*) untuk menerangi wajah/nota di depan layar.
  * - **Zoom Universal (`1x / 1.5x / 2x`)**: otomatis memakai zoom optik hardware atau crop zoom digital 1:1.
  */
 export function CameraCaptureModal({
@@ -131,10 +179,13 @@ export function CameraCaptureModal({
   const requestSeqRef = useRef(0);
   const previewTimerRef = useRef<number | null>(null);
   const focusRingTimerRef = useRef<number | null>(null);
+  const flashNoticeTimerRef = useRef<number | null>(null);
   const openRef = useRef(open);
   const uncommittedPreviewRef = useRef<string | null>(null);
   const facingModeRef = useRef<"environment" | "user">("environment");
   const capabilitiesSyncedRef = useRef(false);
+  /** Simpan deviceId lensa belakang utama yang terbukti mendukung LED `torch`. */
+  const primaryRearTorchDeviceIdRef = useRef<string | null>(null);
 
   // Kapabilitas hardware kamera aktif
   const hwZoomRangeRef = useRef<{ min: number; max: number } | null>(null);
@@ -144,6 +195,7 @@ export function CameraCaptureModal({
 
   const [starting, setStarting] = useState(false);
   const [capturing, setCapturing] = useState(false);
+  const [togglingFlash, setTogglingFlash] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [facingMode, setFacingMode] = useState<"environment" | "user">("environment");
@@ -154,11 +206,14 @@ export function CameraCaptureModal({
   const [captured, setCaptured] = useState<CompressedImageResult | null>(null);
   const [previewZoomed, setPreviewZoomed] = useState(false);
 
-  // Kontrol Flash/Terang & Zoom lintas perangkat
+  // Status Flash LED (belakang) vs Lampu Layar (depan/laptop)
   const [torchSupported, setTorchSupported] = useState(false);
   const [torchEngaged, setTorchEngaged] = useState(false);
-  const [lightActive, setLightActive] = useState(false);
+  const [rearShutterFlashArmed, setRearShutterFlashArmed] = useState(false);
+  const [frontScreenLightOn, setFrontScreenLightOn] = useState(false);
   const [flashNotice, setFlashNotice] = useState<string | null>(null);
+
+  // Kontrol Zoom & Fokus
   const [activeZoom, setActiveZoom] = useState<number>(1);
   const [usingHardwareZoom, setUsingHardwareZoom] = useState(false);
   const [focusSupported, setFocusSupported] = useState(false);
@@ -185,9 +240,28 @@ export function CameraCaptureModal({
     }
   }, []);
 
+  const clearFlashNoticeTimer = useCallback(() => {
+    if (flashNoticeTimerRef.current !== null) {
+      window.clearTimeout(flashNoticeTimerRef.current);
+      flashNoticeTimerRef.current = null;
+    }
+  }, []);
+
+  const showTransientFlashNotice = useCallback(
+    (msg: string, durationMs = 3000) => {
+      clearFlashNoticeTimer();
+      setFlashNotice(msg);
+      flashNoticeTimerRef.current = window.setTimeout(() => {
+        setFlashNotice(null);
+      }, durationMs);
+    },
+    [clearFlashNoticeTimer],
+  );
+
   const stopCameraStream = useCallback(() => {
     clearPreviewTimer();
     clearFocusRingTimer();
+    clearFlashNoticeTimer();
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -203,13 +277,14 @@ export function CameraCaptureModal({
     setCameraReady(false);
     setTorchSupported(false);
     setTorchEngaged(false);
-    setLightActive(false);
+    setRearShutterFlashArmed(false);
+    setFrontScreenLightOn(false);
     setFlashNotice(null);
     setActiveZoom(1);
     setUsingHardwareZoom(false);
     setFocusSupported(false);
     setFocusPoint(null);
-  }, [clearFocusRingTimer, clearPreviewTimer]);
+  }, [clearFlashNoticeTimer, clearFocusRingTimer, clearPreviewTimer]);
 
   const revokeUncommittedPreview = useCallback(() => {
     if (uncommittedPreviewRef.current) {
@@ -221,89 +296,97 @@ export function CameraCaptureModal({
   /**
    * Deteksi kapabilitas kamera dari track aktif (LED torch, ImageCapture shutter flash, zoom, fokus, exposure).
    */
-  const inspectTrackCapabilities = useCallback((videoTrack: MediaStreamTrack | undefined) => {
-    if (!videoTrack) return;
+  const inspectTrackCapabilities = useCallback(
+    (videoTrack: MediaStreamTrack | undefined, isRear: boolean) => {
+      if (!videoTrack) return;
 
-    // 1. Cek dukungan shutter flash via ImageCapture.getPhotoCapabilities() (sering tersedia di Samsung/Android)
-    const ImageCaptureCtor = (
-      window as unknown as { ImageCapture?: new (t: MediaStreamTrack) => ImageCaptureLike }
-    ).ImageCapture;
-    if (typeof ImageCaptureCtor === "function") {
+      const ImageCaptureCtor = (
+        window as unknown as { ImageCapture?: new (t: MediaStreamTrack) => ImageCaptureLike }
+      ).ImageCapture;
+      if (typeof ImageCaptureCtor === "function") {
+        try {
+          const capturer = new ImageCaptureCtor(videoTrack);
+          if (typeof capturer.getPhotoCapabilities === "function") {
+            void capturer
+              .getPhotoCapabilities()
+              .then((photoCaps) => {
+                if (
+                  Array.isArray(photoCaps?.fillLightMode) &&
+                  photoCaps.fillLightMode.includes("flash")
+                ) {
+                  shutterFlashSupportedRef.current = true;
+                }
+              })
+              .catch(() => {});
+          }
+        } catch {
+          // Abaikan bila ImageCapture tidak mendukung track ini.
+        }
+      }
+
+      if (typeof videoTrack.getCapabilities !== "function") return;
       try {
-        const capturer = new ImageCaptureCtor(videoTrack);
-        if (typeof capturer.getPhotoCapabilities === "function") {
-          void capturer
-            .getPhotoCapabilities()
-            .then((photoCaps) => {
-              if (Array.isArray(photoCaps?.fillLightMode) && photoCaps.fillLightMode.includes("flash")) {
-                shutterFlashSupportedRef.current = true;
-              }
+        const caps = videoTrack.getCapabilities() as ExtendedVideoTrackCapabilities;
+
+        if (caps.torch) {
+          setTorchSupported(true);
+          const devId = videoTrack.getSettings?.()?.deviceId;
+          if (isRear && devId) {
+            primaryRearTorchDeviceIdRef.current = devId;
+          }
+        }
+
+        const modes = Array.isArray(caps.focusMode) ? caps.focusMode : [];
+        if (modes.includes("continuous") || modes.includes("single-shot")) {
+          setFocusSupported(true);
+        }
+
+        if (modes.includes("continuous") && typeof videoTrack.applyConstraints === "function") {
+          void videoTrack
+            .applyConstraints({
+              advanced: [{ focusMode: "continuous" } as ExtendedVideoConstraintSet],
             })
             .catch(() => {});
         }
+
+        if (
+          caps.zoom &&
+          typeof caps.zoom.min === "number" &&
+          typeof caps.zoom.max === "number" &&
+          caps.zoom.max >= 1.4
+        ) {
+          hwZoomRangeRef.current = { min: caps.zoom.min, max: caps.zoom.max };
+        }
+
+        if (
+          caps.exposureCompensation &&
+          typeof caps.exposureCompensation.min === "number" &&
+          typeof caps.exposureCompensation.max === "number" &&
+          caps.exposureCompensation.max > 0
+        ) {
+          hwExposureRangeRef.current = {
+            min: caps.exposureCompensation.min,
+            max: caps.exposureCompensation.max,
+          };
+        }
+
+        if (
+          caps.brightness &&
+          typeof caps.brightness.min === "number" &&
+          typeof caps.brightness.max === "number" &&
+          caps.brightness.max > caps.brightness.min
+        ) {
+          hwBrightnessRangeRef.current = {
+            min: caps.brightness.min,
+            max: caps.brightness.max,
+          };
+        }
       } catch {
-        // Abaikan bila ImageCapture tidak mendukung track ini.
+        // Abaikan pada browser yang membatasi getCapabilities().
       }
-    }
-
-    // 2. Cek kapabilitas track standar (torch, focusMode, zoom, exposure)
-    if (typeof videoTrack.getCapabilities !== "function") return;
-    try {
-      const caps = videoTrack.getCapabilities() as ExtendedVideoTrackCapabilities;
-
-      if (caps.torch) {
-        setTorchSupported(true);
-      }
-
-      const modes = Array.isArray(caps.focusMode) ? caps.focusMode : [];
-      if (modes.includes("continuous") || modes.includes("single-shot")) {
-        setFocusSupported(true);
-      }
-
-      if (modes.includes("continuous") && typeof videoTrack.applyConstraints === "function") {
-        void videoTrack
-          .applyConstraints({
-            advanced: [{ focusMode: "continuous" } as ExtendedVideoConstraintSet],
-          })
-          .catch(() => {});
-      }
-
-      if (
-        caps.zoom &&
-        typeof caps.zoom.min === "number" &&
-        typeof caps.zoom.max === "number" &&
-        caps.zoom.max >= 1.4
-      ) {
-        hwZoomRangeRef.current = { min: caps.zoom.min, max: caps.zoom.max };
-      }
-
-      if (
-        caps.exposureCompensation &&
-        typeof caps.exposureCompensation.min === "number" &&
-        typeof caps.exposureCompensation.max === "number" &&
-        caps.exposureCompensation.max > 0
-      ) {
-        hwExposureRangeRef.current = {
-          min: caps.exposureCompensation.min,
-          max: caps.exposureCompensation.max,
-        };
-      }
-
-      if (
-        caps.brightness &&
-        typeof caps.brightness.min === "number" &&
-        typeof caps.brightness.max === "number" &&
-        caps.brightness.max > caps.brightness.min
-      ) {
-        hwBrightnessRangeRef.current = {
-          min: caps.brightness.min,
-          max: caps.brightness.max,
-        };
-      }
-    } catch {
-      // Abaikan pada browser yang membatasi getCapabilities().
-    }
-  }, []);
+    },
+    [],
+  );
 
   const startCamera = useCallback(
     async (opts?: {
@@ -311,7 +394,8 @@ export function CameraCaptureModal({
       preferredFacing?: "environment" | "user";
       exactFacing?: boolean;
       delayReleaseMs?: number;
-    }) => {
+      enableTorchOnStart?: boolean;
+    }): Promise<MediaStream | null> => {
       const seq = ++requestSeqRef.current;
       const hadActiveStream = Boolean(streamRef.current);
       stopCameraStream();
@@ -321,7 +405,7 @@ export function CameraCaptureModal({
         setCameraError(
           "Kamera langsung belum dapat dibuka pada tautan ini. Anda tetap dapat memilih foto dari Galeri.",
         );
-        return;
+        return null;
       }
 
       if (
@@ -332,15 +416,14 @@ export function CameraCaptureModal({
         setCameraError(
           "Perangkat ini belum mendukung kamera langsung di sini. Gunakan tombol Galeri untuk memilih foto.",
         );
-        return;
+        return null;
       }
 
       setStarting(true);
 
-      // Beri jeda singkat saat ganti kamera di Android agar driver Camera2 melepas sensor sebelumnya dengan bersih.
       if (hadActiveStream && opts?.delayReleaseMs) {
         await waitMs(opts.delayReleaseMs);
-        if (seq !== requestSeqRef.current || !openRef.current) return;
+        if (seq !== requestSeqRef.current || !openRef.current) return null;
       }
 
       const targetFacing = opts?.preferredFacing ?? facingModeRef.current;
@@ -351,28 +434,29 @@ export function CameraCaptureModal({
         ? { exact: targetFacing }
         : { ideal: targetFacing };
 
+      // 1920x1080 didukung penuh oleh lensa belakang utama (camera2 0) yang memiliki LED flash di Samsung/Android.
       const hdConstraint: MediaTrackConstraints = opts?.preferredDeviceId
         ? {
             deviceId: { exact: opts.preferredDeviceId },
             width: { ideal: 1920 },
-            height: { ideal: 1440 },
+            height: { ideal: 1080 },
           }
         : {
             facingMode: facingConstraint,
             width: { ideal: 1920 },
-            height: { ideal: 1440 },
+            height: { ideal: 1080 },
           };
 
       const fallbackConstraint: MediaTrackConstraints = opts?.preferredDeviceId
         ? {
             deviceId: { exact: opts.preferredDeviceId },
             width: { ideal: 1280 },
-            height: { ideal: 960 },
+            height: { ideal: 720 },
           }
         : {
             facingMode: { ideal: targetFacing },
             width: { ideal: 1280 },
-            height: { ideal: 960 },
+            height: { ideal: 720 },
           };
 
       let stream: MediaStream;
@@ -404,7 +488,7 @@ export function CameraCaptureModal({
           }
         }
       } catch (err: unknown) {
-        if (seq !== requestSeqRef.current || !openRef.current) return;
+        if (seq !== requestSeqRef.current || !openRef.current) return null;
         setStarting(false);
 
         if (err instanceof DOMException) {
@@ -412,30 +496,30 @@ export function CameraCaptureModal({
             setCameraError(
               "Izin kamera belum aktif. Izinkan akses kamera di pengaturan perangkat Anda, lalu tekan Coba Lagi.",
             );
-            return;
+            return null;
           }
           if (err.name === "NotFoundError" || err.name === "DevicesNotFoundError") {
             setCameraError(
               "Kamera tidak ditemukan pada perangkat ini. Pastikan kamera terpasang atau pilih foto dari Galeri.",
             );
-            return;
+            return null;
           }
           if (err.name === "NotReadableError" || err.name === "TrackStartError") {
             setCameraError(
               "Kamera sedang digunakan oleh aplikasi lain. Tutup aplikasi tersebut lalu tekan Coba Lagi.",
             );
-            return;
+            return null;
           }
         }
         setCameraError(
           "Tidak dapat mengakses kamera saat ini. Pastikan kamera aktif atau gunakan Galeri.",
         );
-        return;
+        return null;
       }
 
       if (seq !== requestSeqRef.current || !openRef.current) {
         stream.getTracks().forEach((track) => track.stop());
-        return;
+        return null;
       }
 
       streamRef.current = stream;
@@ -456,7 +540,7 @@ export function CameraCaptureModal({
       setIsFrontCamera(resolvedIsFront);
       facingModeRef.current = resolvedIsFront ? "user" : "environment";
       setFacingMode(resolvedIsFront ? "user" : "environment");
-      inspectTrackCapabilities(videoTrack);
+      inspectTrackCapabilities(videoTrack, !resolvedIsFront);
 
       if (navigator.mediaDevices.enumerateDevices) {
         navigator.mediaDevices
@@ -484,7 +568,7 @@ export function CameraCaptureModal({
           videoEl.videoHeight > 0
         ) {
           clearPreviewTimer();
-          inspectTrackCapabilities(videoTrack);
+          inspectTrackCapabilities(videoTrack, !resolvedIsFront);
           capabilitiesSyncedRef.current = true;
           setCameraReady(true);
         } else if (seq === requestSeqRef.current && openRef.current) {
@@ -494,7 +578,7 @@ export function CameraCaptureModal({
             const currentVideo = videoRef.current;
             if (currentVideo && currentVideo.videoWidth > 0 && currentVideo.videoHeight > 0) {
               setStarting(false);
-              inspectTrackCapabilities(videoTrack);
+              inspectTrackCapabilities(videoTrack, !resolvedIsFront);
               capabilitiesSyncedRef.current = true;
               setCameraReady(true);
               return;
@@ -508,9 +592,21 @@ export function CameraCaptureModal({
         }
       }
 
+      if (opts?.enableTorchOnStart && videoTrack && seq === requestSeqRef.current && openRef.current) {
+        const lit = await tryApplyTorchConstraint(videoTrack, true);
+        if (lit) {
+          setTorchSupported(true);
+          setTorchEngaged(true);
+          if (detectedDeviceId && !resolvedIsFront) {
+            primaryRearTorchDeviceIdRef.current = detectedDeviceId;
+          }
+        }
+      }
+
       if (seq === requestSeqRef.current && openRef.current) {
         setStarting(false);
       }
+      return stream;
     },
     [clearPreviewTimer, inspectTrackCapabilities, stopCameraStream],
   );
@@ -526,12 +622,20 @@ export function CameraCaptureModal({
       setCameraError(null);
       setStarting(false);
       setCapturing(false);
+      setTogglingFlash(false);
       return;
     }
 
     setCaptured(null);
     setPreviewZoomed(false);
-    void startCamera({ preferredFacing: "environment" });
+    void startCamera(
+      primaryRearTorchDeviceIdRef.current
+        ? {
+            preferredDeviceId: primaryRearTorchDeviceIdRef.current,
+            preferredFacing: "environment",
+          }
+        : { preferredFacing: "environment" },
+    );
 
     return () => {
       requestSeqRef.current += 1;
@@ -564,42 +668,138 @@ export function CameraCaptureModal({
       setCameraReady(true);
       if (!capabilitiesSyncedRef.current) {
         capabilitiesSyncedRef.current = true;
-        inspectTrackCapabilities(streamRef.current?.getVideoTracks()[0]);
+        inspectTrackCapabilities(streamRef.current?.getVideoTracks()[0], !isFrontCamera);
       }
     }
   };
 
   /**
-   * Tombol Flash / Terang Adaptif:
-   * - Pada kamera belakang HP: SELALU mencoba menyalakan LED flash fisik (`torch`), atau mengaktifkan
-   *   shutter flash (`fillLightMode: "flash"`) saat menjepret; sekaligus menaikkan exposure bila perlu.
-   * - Pada kamera depan HP / webcam laptop: menyalakan cahaya layar terang (front screen-flash)
-   *   + exposure hardware + pencerah foto nota.
+   * Cari lensa belakang utama yang memiliki lampu LED `torch` pada HP multi-lensa (Samsung/Xiaomi/Oppo/Vivo).
+   * Di Samsung Galaxy Chrome, sering ada 3-4 lensa belakang dan hanya lensa utama (`camera2 0`) yang memiliki LED.
    */
-  const handleToggleLight = async () => {
-    const track = streamRef.current?.getVideoTracks()[0];
-    const next = !lightActive;
-    setFlashNotice(null);
-
-    // 1. Pada kamera belakang (atau perangkat yang melaporkan torch): selalu coba LED flash fisik dulu!
-    if (track && (!isFrontCamera || torchSupported)) {
-      const torchOk = await tryApplyTorchConstraint(track, next);
-      if (torchOk) {
-        setTorchSupported(true);
-        setTorchEngaged(next);
-        setLightActive(next);
-        return;
+  const switchToRearLensWithTorch = async (): Promise<boolean> => {
+    let devices = videoDevices;
+    if (navigator.mediaDevices?.enumerateDevices) {
+      try {
+        const fresh = await navigator.mediaDevices.enumerateDevices();
+        devices = fresh.filter((d) => d.kind === "videoinput");
+        setVideoDevices(devices);
+      } catch {
+        // Pakai daftar videoDevices yang sudah ada.
       }
     }
 
-    setTorchEngaged(false);
+    const candidates = sortRearCandidates(devices, activeDeviceId);
+    if (candidates.length === 0) return false;
 
-    // 2. Naikkan exposure/brightness kamera hardware jika tersedia
-    if (track && typeof track.applyConstraints === "function") {
+    const previousDeviceId = activeDeviceId;
+
+    // Coba maksimal 3 lensa belakang kandidat untuk menemukan lensa utama yang membuka lampu LED fisik.
+    for (const candidate of candidates.slice(0, 3)) {
+      const candidateStream = await startCamera({
+        preferredDeviceId: candidate.deviceId,
+        preferredFacing: "environment",
+        delayReleaseMs: 110,
+      });
+      const candidateTrack = candidateStream?.getVideoTracks()[0];
+      if (!candidateTrack) continue;
+
+      const lit = await tryApplyTorchConstraint(candidateTrack, true);
+      if (lit) {
+        primaryRearTorchDeviceIdRef.current = candidate.deviceId;
+        setTorchSupported(true);
+        setTorchEngaged(true);
+        return true;
+      }
+    }
+
+    // Jika tak satu pun lensa membuka torch langsung (misal iPhone Safari), kembalikan ke lensa belakang sebelumnya.
+    if (previousDeviceId) {
+      await startCamera({
+        preferredDeviceId: previousDeviceId,
+        preferredFacing: "environment",
+        delayReleaseMs: 110,
+      });
+    } else {
+      await startCamera({ preferredFacing: "environment", delayReleaseMs: 110 });
+    }
+    return false;
+  };
+
+  /**
+   * Pemisahan ketat Lampu Flash Belakang vs Lampu Layar Depan:
+   * 1. Kamera BELAKANG HP (`!isFrontCamera && isTouchDevice`):
+   *    - HANYA menyalakan **lampu senter LED fisik belakang** (`torch: true`) — otomatis mencari lensa utama
+   *      ber-LED bila HP punya beberapa lensa belakang — atau memicu *shutter flash* saat menekan Ambil Foto.
+   *    - TIDAK PERNAH memutihkan atau mencerahkan layar HP!
+   * 2. Kamera DEPAN HP (`isFrontCamera`) atau Webcam Laptop (`!isTouchDevice`):
+   *    - Menyalakan **cahaya layar putih terang (front screen-flash)** + pencerah foto agar area depan layar terang.
+   */
+  const handleToggleLight = async () => {
+    if (togglingFlash || starting || capturing) return;
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (!track) return;
+
+    // ===== MODE 1: KAMERA BELAKANG HP -> SENTER / FLASH LED FISIK =====
+    if (isTouchDevice && !isFrontCamera) {
+      // Matikan flash yang sedang aktif
+      if (torchEngaged || rearShutterFlashArmed) {
+        setTogglingFlash(true);
+        try {
+          if (torchEngaged) {
+            await tryApplyTorchConstraint(track, false);
+          }
+          setTorchEngaged(false);
+          setRearShutterFlashArmed(false);
+          setFlashNotice(null);
+        } finally {
+          setTogglingFlash(false);
+        }
+        return;
+      }
+
+      // Nyalakan LED fisik pada lensa belakang saat ini
+      setTogglingFlash(true);
+      try {
+        const directLit = await tryApplyTorchConstraint(track, true);
+        if (directLit) {
+          setTorchSupported(true);
+          setTorchEngaged(true);
+          setRearShutterFlashArmed(false);
+          setFlashNotice(null);
+          return;
+        }
+
+        // Lensa belakang saat ini tidak membuka LED -> coba lensa belakang utama lain (khusus HP multi-lensa)
+        const foundTorchLens = await switchToRearLensWithTorch();
+        if (foundTorchLens) {
+          setRearShutterFlashArmed(false);
+          setFlashNotice(null);
+          return;
+        }
+
+        // Jika HP hanya mengizinkan flash saat tombol jepret ditekan (shutter flash)
+        if (shutterFlashSupportedRef.current) {
+          setRearShutterFlashArmed(true);
+          showTransientFlashNotice("Flash LED akan menyala saat Ambil Foto ditekan", 3200);
+          return;
+        }
+
+        // Browser (mis. Safari iOS) tidak membuka akses LED senter ke halaman web — JANGAN mencerahkan layar!
+        showTransientFlashNotice("Lampu senter HP tidak dibuka oleh browser ini", 3200);
+      } finally {
+        setTogglingFlash(false);
+      }
+      return;
+    }
+
+    // ===== MODE 2: KAMERA DEPAN HP / WEBCAM LAPTOP -> LAMPU LAYAR TERANG (SCREEN FLASH) =====
+    const next = !frontScreenLightOn;
+    if (typeof track.applyConstraints === "function") {
       const expRange = hwExposureRangeRef.current;
       const brRange = hwBrightnessRangeRef.current;
       if (expRange) {
-        const targetExp = next ? Math.min(expRange.max, expRange.max * 0.55) : 0;
+        const targetExp = next ? Math.min(expRange.max, expRange.max * 0.5) : 0;
         void track
           .applyConstraints({
             advanced: [{ exposureCompensation: targetExp } as ExtendedVideoConstraintSet],
@@ -607,7 +807,7 @@ export function CameraCaptureModal({
           .catch(() => {});
       } else if (brRange) {
         const mid = (brRange.min + brRange.max) / 2;
-        const targetBr = next ? Math.min(brRange.max, mid + (brRange.max - mid) * 0.45) : mid;
+        const targetBr = next ? Math.min(brRange.max, mid + (brRange.max - mid) * 0.4) : mid;
         void track
           .applyConstraints({
             advanced: [{ brightness: targetBr } as ExtendedVideoConstraintSet],
@@ -615,16 +815,7 @@ export function CameraCaptureModal({
           .catch(() => {});
       }
     }
-
-    if (next && !isFrontCamera && isTouchDevice) {
-      setFlashNotice(
-        shutterFlashSupportedRef.current
-          ? "Flash akan menyala saat tombol Ambil Foto ditekan"
-          : "Mode terang aktif · bantu pencahayaan otomatis",
-      );
-    }
-
-    setLightActive(next);
+    setFrontScreenLightOn(next);
   };
 
   /**
@@ -636,7 +827,12 @@ export function CameraCaptureModal({
     const track = streamRef.current?.getVideoTracks()[0];
     const hwRange = hwZoomRangeRef.current;
 
-    if (hwRange && level <= hwRange.max + 0.05 && track && typeof track.applyConstraints === "function") {
+    if (
+      hwRange &&
+      level <= hwRange.max + 0.05 &&
+      track &&
+      typeof track.applyConstraints === "function"
+    ) {
       const clampedHw = Math.max(hwRange.min, Math.min(hwRange.max, level));
       try {
         await track.applyConstraints({
@@ -691,20 +887,36 @@ export function CameraCaptureModal({
 
   /**
    * Balik Kamera 1-Klik:
-   * - Di HP / Tablet (layar sentuh): LANGSUNG balik arah belakang <-> depan lewat `facingMode` (1 klik!),
-   *   tidak pernah berputar melewati lensa telephoto/macro/ultrawide tambahan.
-   * - Di Laptop / Desktop dengan >1 webcam USB: berpindah antar perangkat webcam.
+   * - Di HP: LANGSUNG balik arah belakang <-> depan (1 klik!).
+   * - Di Laptop/Desktop dengan >1 webcam USB: berpindah antar perangkat webcam.
    */
   const handleSwitchCamera = () => {
-    if (starting || capturing) return;
+    if (starting || capturing || togglingFlash) return;
 
     if (isTouchDevice) {
-      const nextFacing: "environment" | "user" = isFrontCamera ? "environment" : "user";
-      void startCamera({
-        preferredFacing: nextFacing,
-        exactFacing: true,
-        delayReleaseMs: 120,
-      });
+      if (isFrontCamera) {
+        // Balik ke kamera belakang utama (utamakan lensa ber-LED bila sudah ditemukan)
+        void startCamera(
+          primaryRearTorchDeviceIdRef.current
+            ? {
+                preferredDeviceId: primaryRearTorchDeviceIdRef.current,
+                preferredFacing: "environment",
+                delayReleaseMs: 120,
+              }
+            : {
+                preferredFacing: "environment",
+                exactFacing: true,
+                delayReleaseMs: 120,
+              },
+        );
+      } else {
+        // Balik langsung ke kamera depan dalam 1 klik
+        void startCamera({
+          preferredFacing: "user",
+          exactFacing: true,
+          delayReleaseMs: 120,
+        });
+      }
       return;
     }
 
@@ -726,16 +938,15 @@ export function CameraCaptureModal({
   };
 
   const handleSnapPhoto = async () => {
-    if (!videoRef.current || capturing || starting || !cameraReady) return;
+    if (!videoRef.current || capturing || starting || togglingFlash || !cameraReady) return;
     setCapturing(true);
     setCameraError(null);
 
     const digitalZoomFactor = !usingHardwareZoom && activeZoom > 1 ? activeZoom : 1;
-    // Terapkan pencerah software LUT saat Mode Terang aktif dan LED fisik tidak menyala.
-    const softwareBrighten = lightActive && !torchEngaged;
+    // Pencerah LUT hanya aktif saat lampu layar kamera depan/laptop dinyalakan — tidak pernah mencerahkan paksa kamera belakang!
     const captureOpts = {
       digitalZoom: digitalZoomFactor,
-      brighten: softwareBrighten,
+      brighten: frontScreenLightOn,
     };
 
     try {
@@ -746,21 +957,21 @@ export function CameraCaptureModal({
         window as unknown as { ImageCapture?: new (t: MediaStreamTrack) => ImageCaptureLike }
       ).ImageCapture;
 
-      if (track && typeof ImageCaptureCtor === "function" && !isFrontCamera) {
+      // Jika senter LED fisik sedang menyala penuh, tangkap langsung dari frame <video> Full-HD
+      // agar driver kamera Android tidak mematikan LED sesaat ketika `takePhoto()` dipanggil.
+      if (track && typeof ImageCaptureCtor === "function" && !isFrontCamera && !torchEngaged) {
         try {
           const capturer = new ImageCaptureCtor(track);
-          // Jika LED senter sudah aktif, tangkap langsung; jika belum dan Flash dipilih, picu shutter flash LED!
-          const photoSettings =
-            lightActive && !torchEngaged && shutterFlashSupportedRef.current
-              ? { fillLightMode: "flash" as const }
-              : undefined;
+          const photoSettings = rearShutterFlashArmed
+            ? { fillLightMode: "flash" as const }
+            : undefined;
           const stillBlob = photoSettings
             ? await capturer.takePhoto(photoSettings)
             : await capturer.takePhoto();
           if (stillBlob && stillBlob.size > 0) {
             result = await compressPhotoBlobForUpload(stillBlob, undefined, {
               digitalZoom: digitalZoomFactor,
-              brighten: photoSettings ? false : softwareBrighten,
+              brighten: false,
             });
           }
         } catch {
@@ -790,12 +1001,22 @@ export function CameraCaptureModal({
     revokeUncommittedPreview();
     setCaptured(null);
     setPreviewZoomed(false);
+    if (isTouchDevice) {
+      const targetFacing = facingModeRef.current;
+      void startCamera(
+        targetFacing === "environment" && primaryRearTorchDeviceIdRef.current
+          ? {
+              preferredDeviceId: primaryRearTorchDeviceIdRef.current,
+              preferredFacing: "environment",
+            }
+          : { preferredFacing: targetFacing, exactFacing: true },
+      );
+      return;
+    }
     void startCamera(
-      isTouchDevice
-        ? { preferredFacing: facingModeRef.current, exactFacing: true }
-        : activeDeviceId
-          ? { preferredDeviceId: activeDeviceId }
-          : { preferredFacing: facingModeRef.current },
+      activeDeviceId
+        ? { preferredDeviceId: activeDeviceId }
+        : { preferredFacing: facingModeRef.current },
     );
   };
 
@@ -837,11 +1058,11 @@ export function CameraCaptureModal({
 
   const canSwitchCamera = isTouchDevice || videoDevices.length > 1;
   const previewDigitalScale = !usingHardwareZoom ? activeZoom : 1;
-  // Cahaya layar putih (screen-flash) HANYA dipakai saat kamera depan (selfie) atau laptop,
-  // BUKAN saat kamera belakang HP (karena layar tidak menghadap ke objek nota).
-  const screenFlashOverlay = lightActive && !torchEngaged && (isFrontCamera || !isTouchDevice);
-  const softwareBrightenPreview = lightActive && !torchEngaged;
-  const isRearFlashMode = isTouchDevice && !isFrontCamera;
+  const isRearMobileCamera = isTouchDevice && !isFrontCamera;
+  const rearFlashActive = torchEngaged || rearShutterFlashArmed;
+  const lightButtonActive = isRearMobileCamera ? rearFlashActive : frontScreenLightOn;
+  // Layar HP HANYA menjadi terang putih saat KAMERA DEPAN (atau laptop) menyalakan Lampu Layar!
+  const screenFlashActive = !isRearMobileCamera && frontScreenLightOn;
 
   const videoTransform =
     isFrontCamera && previewDigitalScale > 1
@@ -859,7 +1080,7 @@ export function CameraCaptureModal({
       exit={{ opacity: 0 }}
       transition={OVERLAY_TRANSITION}
       className={`fixed inset-0 z-50 flex items-end justify-center p-0 transition-colors duration-200 sm:items-center sm:p-4 ${
-        screenFlashOverlay && !captured ? "bg-[#FFFFFF]/95" : "bg-[#111827]/70"
+        screenFlashActive && !captured ? "bg-[#FFFFFF]" : "bg-[#111827]/70"
       }`}
       role="dialog"
       aria-modal="true"
@@ -875,8 +1096,8 @@ export function CameraCaptureModal({
         transition={SPRING_SHEET}
         data-lenis-prevent
         className={`flex max-h-[94dvh] w-full max-w-lg flex-col overflow-y-auto overscroll-contain rounded-t-[20px] border bg-[#FFFFFF] shadow-2xl transition-shadow duration-200 sm:rounded-[16px] ${
-          screenFlashOverlay && !captured
-            ? "border-[#FFFFFF] shadow-[0_0_80px_24px_rgba(255,255,255,0.95)]"
+          screenFlashActive && !captured
+            ? "border-[#FFFFFF] shadow-[0_0_96px_32px_rgba(255,255,255,1)]"
             : "border-[#E5E7E2]"
         }`}
         onClick={(e) => e.stopPropagation()}
@@ -895,54 +1116,60 @@ export function CameraCaptureModal({
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
-            {/* Tombol Flash (Kamera Belakang HP: LED fisik / Shutter Flash) atau Terang (Kamera Depan / Laptop: Screen-Flash) */}
+            {/* Kamera Belakang HP -> Flash LED Fisik | Kamera Depan HP / Laptop -> Lampu Layar Terang */}
             {!captured && cameraReady && !cameraError && (
               <button
                 type="button"
-                disabled={starting || capturing}
+                disabled={starting || capturing || togglingFlash}
                 onClick={() => void handleToggleLight()}
                 aria-label={
-                  isRearFlashMode
-                    ? lightActive
-                      ? "Matikan flash kamera"
-                      : "Nyalakan flash kamera"
-                    : lightActive
-                      ? "Matikan lampu layar terang"
-                      : "Nyalakan lampu layar terang"
+                  isRearMobileCamera
+                    ? rearFlashActive
+                      ? "Matikan flash senter belakang"
+                      : "Nyalakan flash senter belakang"
+                    : frontScreenLightOn
+                      ? "Matikan lampu layar depan"
+                      : "Nyalakan lampu layar depan"
                 }
-                aria-pressed={lightActive}
+                aria-pressed={lightButtonActive}
                 className={`press-feedback inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-[10px] border px-3 text-xs font-semibold transition-colors disabled:opacity-50 ${
-                  lightActive
+                  lightButtonActive
                     ? "border-[#0F766E] bg-[#0F766E] text-[#FFFFFF]"
                     : "border-[#E5E7E2] bg-[#FFFFFF] text-[#111827] hover:bg-[#F7F8F6]"
                 }`}
               >
-                {isRearFlashMode ? (
+                {togglingFlash ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-[#0F766E]" />
+                ) : isRearMobileCamera ? (
                   <Zap
-                    className={`h-4 w-4 ${lightActive ? "fill-[#FFFFFF] text-[#FFFFFF]" : "text-[#0F766E]"}`}
+                    className={`h-4 w-4 ${lightButtonActive ? "fill-[#FFFFFF] text-[#FFFFFF]" : "text-[#0F766E]"}`}
                   />
                 ) : (
                   <Sun
-                    className={`h-4 w-4 ${lightActive ? "text-[#FFFFFF]" : "text-[#0F766E]"}`}
+                    className={`h-4 w-4 ${lightButtonActive ? "text-[#FFFFFF]" : "text-[#0F766E]"}`}
                   />
                 )}
                 <span>
-                  {isRearFlashMode
-                    ? lightActive
-                      ? "Flash ON"
-                      : "Flash"
-                    : lightActive
-                      ? "Terang ON"
-                      : "Terang"}
+                  {isRearMobileCamera
+                    ? torchEngaged
+                      ? "Senter ON"
+                      : rearShutterFlashArmed
+                        ? "Flash ON"
+                        : torchSupported
+                          ? "Senter"
+                          : "Flash"
+                    : frontScreenLightOn
+                      ? "Layar Terang"
+                      : "Lampu Layar"}
                 </span>
               </button>
             )}
 
-            {/* Tombol Balik Kamera 1-Klik (Belakang <-> Depan langsung tanpa berputar ke lensa zoom) */}
+            {/* Tombol Balik Kamera 1-Klik */}
             {!captured && canSwitchCamera && !cameraError && (
               <button
                 type="button"
-                disabled={starting || capturing}
+                disabled={starting || capturing || togglingFlash}
                 onClick={handleSwitchCamera}
                 aria-label={isFrontCamera ? "Pindah ke kamera belakang" : "Pindah ke kamera depan"}
                 className="press-feedback inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-[10px] border border-[#E5E7E2] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#111827] hover:bg-[#F7F8F6] disabled:opacity-50"
@@ -1004,20 +1231,21 @@ export function CameraCaptureModal({
                 onPlaying={handleVideoLoaded}
                 style={{
                   transform: videoTransform,
-                  filter: softwareBrightenPreview ? "brightness(1.2) contrast(1.1)" : undefined,
+                  // Hanya cerahkan pratinjau pada kamera depan/laptop saat Lampu Layar aktif — kamera belakang tetap alami 100%!
+                  filter: screenFlashActive ? "brightness(1.16) contrast(1.06)" : undefined,
                 }}
                 className={`h-full w-full object-cover transition-transform duration-200 ease-out ${
                   cameraReady && !cameraError ? "opacity-100" : "opacity-0"
                 }`}
               />
 
-              {/* Bingkai pandu nota + ring cahaya lembut khusus saat front screen-flash aktif */}
+              {/* Bingkai pandu nota + ring cahaya putih terang KHUSUS saat kamera depan menyalakan Lampu Layar */}
               {cameraReady && !cameraError && (
                 <div
                   aria-hidden="true"
                   className={`pointer-events-none absolute inset-4 rounded-[12px] sm:inset-6 ${
-                    screenFlashOverlay
-                      ? "border-4 border-[#FFFFFF] shadow-[inset_0_0_24px_rgba(255,255,255,0.65)]"
+                    screenFlashActive
+                      ? "border-[6px] border-[#FFFFFF] shadow-[inset_0_0_28px_rgba(255,255,255,0.85)]"
                       : "border border-[#FFFFFF]/35"
                   }`}
                 >
@@ -1028,9 +1256,9 @@ export function CameraCaptureModal({
                 </div>
               )}
 
-              {/* Info singkat status flash kamera belakang bila hanya mendukung shutter flash / pencerah */}
+              {/* Info singkat status flash (hanya bila diperlukan) */}
               {cameraReady && !cameraError && flashNotice && (
-                <div className="pointer-events-none absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-[#111827]/76 px-3 py-1 text-[11px] font-medium whitespace-nowrap text-[#FFFFFF]">
+                <div className="pointer-events-none absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-[#111827]/80 px-3 py-1 text-[11px] font-medium whitespace-nowrap text-[#FFFFFF]">
                   {flashNotice}
                 </div>
               )}
@@ -1044,7 +1272,7 @@ export function CameraCaptureModal({
                 />
               )}
 
-              {/* Kontrol Zoom Universal (1x / 1.5x / 2x) — selalu tersedia & berfungsi di semua perangkat */}
+              {/* Kontrol Zoom Universal (1x / 1.5x / 2x) */}
               {cameraReady && !cameraError && (
                 <div
                   onClick={(e) => e.stopPropagation()}
@@ -1159,7 +1387,7 @@ export function CameraCaptureModal({
 
               <button
                 type="button"
-                disabled={starting || capturing || !cameraReady || Boolean(cameraError)}
+                disabled={starting || capturing || togglingFlash || !cameraReady || Boolean(cameraError)}
                 onClick={handleSnapPhoto}
                 className="press-feedback inline-flex min-h-[56px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[#0F766E] px-4 text-sm font-bold text-[#FFFFFF] hover:bg-[#115E59] disabled:cursor-not-allowed disabled:opacity-55"
               >
