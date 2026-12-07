@@ -69,38 +69,45 @@ export function formatQty(qty: number | null | undefined, unit?: string | null):
   return unit ? `${value} ${unit}` : value;
 }
 
-function toDate(value: string | Date): Date {
-  return value instanceof Date ? value : new Date(value);
+function toDate(value: string | Date): Date | null {
+  const parsed = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
 /** Tanggal panjang WIB: `Sabtu, 5 Des 2026`. */
 export function formatDateWIB(value: string | Date = new Date()): string {
+  const date = toDate(value);
+  if (!date) return "-";
   return new Intl.DateTimeFormat(LOCALE, {
     timeZone: WIB_TIMEZONE,
     weekday: "long",
     day: "numeric",
     month: "short",
     year: "numeric",
-  }).format(toDate(value));
+  }).format(date);
 }
 
 /** Tanggal ringkas WIB: `5 Des`. */
 export function formatShortDateWIB(value: string | Date): string {
+  const date = toDate(value);
+  if (!date) return "-";
   return new Intl.DateTimeFormat(LOCALE, {
     timeZone: WIB_TIMEZONE,
     day: "numeric",
     month: "short",
-  }).format(toDate(value));
+  }).format(date);
 }
 
 /** Jam WIB: `14.10`. */
 export function formatTimeWIB(value: string | Date): string {
+  const date = toDate(value);
+  if (!date) return "-";
   return new Intl.DateTimeFormat(LOCALE, {
     timeZone: WIB_TIMEZONE,
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
-  }).format(toDate(value));
+  }).format(date);
 }
 
 /** Tanggal + jam WIB: `5 Des, 14.10`. */
@@ -120,7 +127,9 @@ export function todayWIBISO(now: Date = new Date()): string {
 
 /** Jumlah hari utuh sejak `value` (minimal 0). */
 export function daysSince(value: string | Date, now: Date = new Date()): number {
-  const elapsed = now.getTime() - toDate(value).getTime();
+  const date = toDate(value);
+  if (!date) return 0;
+  const elapsed = now.getTime() - date.getTime();
   return Math.max(0, Math.floor(elapsed / 86_400_000));
 }
 
@@ -245,14 +254,15 @@ export const UNIT_LABEL: Record<ServiceUnit, string> = {
 /** Nama tampilan transaksi: nama pelanggan, atau nama barang pertama untuk pengeluaran. */
 export function transactionTitle(tx: Pick<Transaction, "type" | "customer_name" | "items_json">): string {
   if (tx.customer_name?.trim()) return tx.customer_name.trim();
-  const firstName = tx.items_json[0]?.name?.trim();
+  const items = Array.isArray(tx.items_json) ? tx.items_json : [];
+  const firstName = items[0]?.name?.trim();
   if (tx.type === "PENGELUARAN") return firstName || "Pengeluaran";
   return firstName ? `Pelanggan (${firstName})` : "Pelanggan";
 }
 
 /** Ringkasan rincian 1 baris: `3,5 kg One day (R1) · 1 pcs Bed Cover`. */
-export function summarizeItems(items: StoredLineItem[], maxItems = 3): string {
-  if (!items.length) return "Tanpa rincian";
+export function summarizeItems(items: StoredLineItem[] | null | undefined, maxItems = 3): string {
+  if (!Array.isArray(items) || !items.length) return "Tanpa rincian";
   const parts = items.slice(0, maxItems).map((item) => {
     const name = item.name?.trim() || "Item";
     if (item.qty && item.unit) return `${formatQty(item.qty, item.unit)} ${name}`;

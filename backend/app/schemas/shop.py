@@ -266,11 +266,11 @@ class ServicePriceUpdate(BaseModel):
     category: ServiceCategory | None = None
     unit: ServiceUnit | None = None
     pricing_type: PricingType | None = None
-    price_idr: int | None = Field(default=None, ge=0)
-    min_price_idr: int | None = Field(default=None, ge=0)
-    max_price_idr: int | None = Field(default=None, ge=0)
-    quick_prices: list[int] | None = None
-    aliases: list[str] | None = None
+    price_idr: int | None = Field(default=None, ge=0, le=MAX_IDR_AMOUNT)
+    min_price_idr: int | None = Field(default=None, ge=0, le=MAX_IDR_AMOUNT)
+    max_price_idr: int | None = Field(default=None, ge=0, le=MAX_IDR_AMOUNT)
+    quick_prices: list[int] | None = Field(default=None, max_length=12)
+    aliases: list[str] | None = Field(default=None, max_length=25)
     is_active: bool | None = None
 
 

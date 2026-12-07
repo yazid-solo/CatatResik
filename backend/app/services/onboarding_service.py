@@ -156,8 +156,20 @@ def setup_shop_for_user(
     seeded_count = 0
     if not (existing_prices.data or []):
         rows_to_insert = [{"shop_id": shop_id, **preset} for preset in GENERIC_LAUNDRY_PRESET]
-        seed_res = db.table("service_prices").insert(rows_to_insert).execute()
-        seeded_count = len(seed_res.data or rows_to_insert)
+        try:
+            seed_res = db.table("service_prices").insert(rows_to_insert).execute()
+            seeded_count = len(seed_res.data or rows_to_insert)
+        except Exception as exc:
+            err_text = str(exc).lower()
+            if (
+                "23505" in err_text
+                or "duplicate key" in err_text
+                or "service_prices_shop_name_key" in err_text
+            ):
+                # Concurrent setup request already seeded the preset rows for this shop.
+                seeded_count = 0
+            else:
+                raise
 
     return ShopSetupResponse(
         shop=ShopResponse.model_validate(shop_row),

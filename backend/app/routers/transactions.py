@@ -152,9 +152,11 @@ def _detect_image_mime(file: UploadFile) -> str:
         guessed_norm = normalize_mime_type(guessed)
         if guessed_norm in ALLOWED_IMAGE_MIME_TYPES:
             return guessed_norm
+        if file.filename.lower().endswith(".webp"):
+            return "image/webp"
     raise HTTPException(
         status_code=status.HTTP_400_BAD_REQUEST,
-        detail="Bukti foto hanya mendukung format gambar JPG atau PNG.",
+        detail="Bukti foto hanya mendukung format gambar JPG, PNG, atau WebP.",
     )
 
 
@@ -194,7 +196,7 @@ def _build_search_or_clause(raw_search: str | None) -> str | None:
     if not cleaned:
         return None
 
-    escaped = escape_postgrest_like(cleaned)[:80]
+    escaped = escape_postgrest_like(cleaned[:80])
     clauses = [
         f"customer_name.ilike.*{escaped}*",
         f"receipt_code.ilike.*{escaped}*",
@@ -498,7 +500,11 @@ def create_transaction(
                 }
             ).execute()
         except Exception as exc:
-            logger.warning("Failed to record ai_audit_logs for tx=%s: %s", inserted_row["id"], exc)
+            logger.warning(
+                "Failed to record ai_audit_logs for tx=%s: %s",
+                inserted_row["id"],
+                type(exc).__name__,
+            )
 
     return _enrich_transaction(inserted_row, now_dt)
 

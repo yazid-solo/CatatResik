@@ -166,8 +166,15 @@ def validate_oauth_redirect_url(redirect_to: str | None, allowed_origins: list[s
         return f"{default_origin}/auth/callback"
 
     candidate = redirect_to.strip()
+    if re.search(r"[\x00-\x1f\x7f\\]", candidate):
+        raise ValueError("Tautan tujuan masuk tidak valid.")
     parsed = urlparse(candidate)
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.netloc
+        or parsed.username is not None
+        or parsed.password is not None
+    ):
         raise ValueError("Tautan tujuan masuk tidak valid.")
 
     candidate_origin = f"{parsed.scheme}://{parsed.netloc}".lower()

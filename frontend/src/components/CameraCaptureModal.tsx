@@ -181,6 +181,7 @@ export function CameraCaptureModal({
   const focusRingTimerRef = useRef<number | null>(null);
   const flashNoticeTimerRef = useRef<number | null>(null);
   const openRef = useRef(open);
+  const confirmingRef = useRef(false);
   const uncommittedPreviewRef = useRef<string | null>(null);
   const facingModeRef = useRef<"environment" | "user">("environment");
   const capabilitiesSyncedRef = useRef(false);
@@ -263,7 +264,16 @@ export function CameraCaptureModal({
     clearFocusRingTimer();
     clearFlashNoticeTimer();
     if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current.getTracks().forEach((track) => {
+        if (track.kind === "video" && typeof track.applyConstraints === "function") {
+          void track
+            .applyConstraints({
+              advanced: [{ torch: false } as ExtendedVideoConstraintSet],
+            })
+            .catch(() => {});
+        }
+        track.stop();
+      });
       streamRef.current = null;
     }
     if (videoRef.current) {
@@ -696,6 +706,7 @@ export function CameraCaptureModal({
 
     // Coba maksimal 3 lensa belakang kandidat untuk menemukan lensa utama yang membuka lampu LED fisik.
     for (const candidate of candidates.slice(0, 3)) {
+      if (!openRef.current) return false;
       const candidateStream = await startCamera({
         preferredDeviceId: candidate.deviceId,
         preferredFacing: "environment",
@@ -1021,7 +1032,8 @@ export function CameraCaptureModal({
   };
 
   const handleUseCaptured = () => {
-    if (!captured) return;
+    if (!captured || confirmingRef.current) return;
+    confirmingRef.current = true;
     uncommittedPreviewRef.current = null;
     const accepted = captured;
     setCaptured(null);

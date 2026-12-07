@@ -223,6 +223,9 @@ def _run_extraction_pipeline(
         hint_text,
         extracted.transcript_or_summary,
         extracted.customer_name,
+        extracted.warning_note,
+        *(item.raw_label for item in extracted.items),
+        *(exp.name for exp in extracted.expense_items),
     ):
         injection_warn = (
             "Catatan ini memuat teks yang tidak biasa; "

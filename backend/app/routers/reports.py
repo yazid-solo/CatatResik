@@ -76,6 +76,8 @@ def resolve_report_date_range(
     year_str, month_str = month.split("-", 1)
     target_year = int(year_str)
     target_month = int(month_str)
+    if target_year < 2000:
+        raise ValueError("Tahun bulan laporan tidak valid.")
     if (target_year, target_month) > (end_date.year, end_date.month):
         raise ValueError("Bulan laporan tidak boleh melebihi bulan berjalan.")
 

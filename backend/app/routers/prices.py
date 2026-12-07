@@ -152,12 +152,18 @@ def update_price(
     try:
         validated = ServicePriceBase.model_validate(merged_candidate)
     except ValidationError as exc:
-        first_msg = str(exc.errors()[0].get("msg", "Data tarif layanan tidak valid."))
-        if first_msg.lower().startswith("value error,"):
-            first_msg = first_msg.split(",", 1)[1].strip()
+        first_err = exc.errors()[0]
+        first_type = str(first_err.get("type") or "")
+        first_msg = str(first_err.get("msg") or "").strip()
+        if first_type == "value_error" and first_msg:
+            if first_msg.lower().startswith("value error,"):
+                first_msg = first_msg.split(",", 1)[1].strip()
+            detail = first_msg or "Data tarif layanan tidak valid."
+        else:
+            detail = "Data tarif layanan tidak valid. Mohon periksa batas nominal dan jumlah isian."
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=first_msg or "Data tarif layanan tidak valid.",
+            detail=detail,
         ) from exc
 
     try:

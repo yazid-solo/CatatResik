@@ -39,7 +39,7 @@ _SHOP_CACHE_MAX_ENTRIES = 128
 _cache_lock = threading.Lock()
 _shared_auth_clients: dict[tuple[str, str], Client] = {}
 _auth_context_cache: dict[str, tuple[float, AuthenticatedContext]] = {}
-_auth_inflight_locks: dict[str, threading.Lock] = {}
+_AUTH_INFLIGHT_LOCK_STRIPES: tuple[threading.Lock, ...] = tuple(threading.Lock() for _ in range(64))
 _shop_cache: dict[tuple[str, str], tuple[float, dict[str, Any]]] = {}
 
 
@@ -186,7 +186,6 @@ def clear_auth_caches() -> None:
     """Clear all in-memory auth/shop caches (useful for tests)."""
     with _cache_lock:
         _auth_context_cache.clear()
-        _auth_inflight_locks.clear()
         _shop_cache.clear()
 
 
@@ -194,12 +193,10 @@ def _prune_auth_cache_locked(now_mono: float) -> None:
     expired = [k for k, (exp, _) in _auth_context_cache.items() if exp <= now_mono]
     for k in expired:
         _auth_context_cache.pop(k, None)
-        _auth_inflight_locks.pop(k, None)
 
     while len(_auth_context_cache) >= _AUTH_CACHE_MAX_ENTRIES:
         oldest_key = min(_auth_context_cache.items(), key=lambda item: item[1][0])[0]
         _auth_context_cache.pop(oldest_key, None)
-        _auth_inflight_locks.pop(oldest_key, None)
 
 
 def _prune_shop_cache_locked(now_mono: float) -> None:
@@ -232,7 +229,7 @@ def get_current_user(
         cached = _auth_context_cache.get(cache_key)
         if cached is not None and cached[0] > now_mono:
             return cached[1]
-        token_lock = _auth_inflight_locks.setdefault(cache_key, threading.Lock())
+    token_lock = _AUTH_INFLIGHT_LOCK_STRIPES[int(cache_key[:8], 16) % len(_AUTH_INFLIGHT_LOCK_STRIPES)]
 
     # Singleflight per-token: parallel requests from the same user share a single get_user RTT.
     with token_lock:

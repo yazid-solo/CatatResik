@@ -13,11 +13,12 @@ from app.core.config import get_settings
 
 
 class SlidingWindowRateLimiter:
-    """Thread-safe sliding-window rate limiter keyed by authenticated user ID."""
+    """Thread-safe sliding-window rate limiter keyed by authenticated user ID or client IP."""
 
-    def __init__(self, max_requests: int, window_seconds: int) -> None:
+    def __init__(self, max_requests: int, window_seconds: int, max_buckets: int = 4096) -> None:
         self.max_requests = max_requests
         self.window_seconds = window_seconds
+        self.max_buckets = max_buckets
         self._buckets: dict[str, deque[float]] = {}
         self._lock = threading.Lock()
         self._last_gc_at = time.monotonic()
@@ -33,6 +34,8 @@ class SlidingWindowRateLimiter:
 
         with self._lock:
             self._maybe_gc(now, cutoff)
+            if key not in self._buckets and len(self._buckets) >= self.max_buckets:
+                self._evict_overflow_locked(now, cutoff)
             bucket = self._buckets.setdefault(key, deque())
             while bucket and bucket[0] <= cutoff:
                 bucket.popleft()
@@ -60,6 +63,22 @@ class SlidingWindowRateLimiter:
         ]
         for bucket_key in stale_keys:
             self._buckets.pop(bucket_key, None)
+        self._last_gc_at = now
+
+    def _evict_overflow_locked(self, now: float, cutoff: float) -> None:
+        stale_keys = [
+            bucket_key
+            for bucket_key, timestamps in self._buckets.items()
+            if not timestamps or timestamps[-1] <= cutoff
+        ]
+        for bucket_key in stale_keys:
+            self._buckets.pop(bucket_key, None)
+        while len(self._buckets) >= self.max_buckets:
+            oldest_key = min(
+                self._buckets.items(),
+                key=lambda item: item[1][-1] if item[1] else 0.0,
+            )[0]
+            self._buckets.pop(oldest_key, None)
         self._last_gc_at = now
 
 
@@ -91,14 +110,17 @@ def get_auth_rate_limiter() -> SlidingWindowRateLimiter:
 
 
 def extract_client_ip(request: Request) -> str:
-    """Resolve client IP safely (first hop from X-Forwarded-For on Vercel, or direct peer IP)."""
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        first_ip = forwarded.split(",", 1)[0].strip()
-        if first_ip:
-            return first_ip
+    """Resolve client IP safely (prefer Vercel edge header, fallback to X-Forwarded-For or peer IP)."""
+    for header_name in ("x-vercel-forwarded-for", "x-forwarded-for"):
+        forwarded = request.headers.get(header_name)
+        if forwarded:
+            first_ip = forwarded.split(",", 1)[0].strip()
+            if first_ip:
+                cleaned = "".join(ch for ch in first_ip[:64] if 33 <= ord(ch) <= 126)
+                if cleaned:
+                    return cleaned
     if request.client and request.client.host:
-        return request.client.host
+        return request.client.host[:64]
     return "unknown"
 
 

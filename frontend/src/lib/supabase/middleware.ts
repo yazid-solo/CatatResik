@@ -105,12 +105,20 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     return supabaseResponse;
   }
 
+  const redirectWithCookies = (url: URL): NextResponse => {
+    const redirectResponse = NextResponse.redirect(url);
+    supabaseResponse.cookies.getAll().forEach((cookie) => {
+      redirectResponse.cookies.set(cookie);
+    });
+    return redirectResponse;
+  };
+
   if (!user && !publicRoute) {
-    return NextResponse.redirect(buildRedirectUrl(request, "/login", pathname));
+    return redirectWithCookies(buildRedirectUrl(request, "/login", pathname));
   }
 
   if (user && pathname === "/login") {
-    return NextResponse.redirect(buildRedirectUrl(request, "/"));
+    return redirectWithCookies(buildRedirectUrl(request, "/"));
   }
 
   return supabaseResponse;

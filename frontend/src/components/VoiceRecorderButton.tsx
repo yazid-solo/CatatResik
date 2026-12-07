@@ -130,6 +130,7 @@ export function VoiceRecorderButton({
   const timerRef = useRef<number | null>(null);
   const cancelledRef = useRef(false);
   const startingRef = useRef(false);
+  const mountedRef = useRef(true);
   const extensionRef = useRef("webm");
 
   const setRecordingState = useCallback(
@@ -171,7 +172,9 @@ export function VoiceRecorderButton({
   }, [stopMeter]);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       cancelledRef.current = true;
       const recorder = mediaRecorderRef.current;
       if (recorder && recorder.state !== "inactive") {
@@ -293,6 +296,15 @@ export function VoiceRecorderButton({
         },
       });
 
+      if (!mountedRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        if (precreatedCtx) {
+          void precreatedCtx.close().catch(() => {});
+          precreatedCtx = null;
+        }
+        return;
+      }
+
       streamRef.current = stream;
       chunksRef.current = [];
       cancelledRef.current = false;
@@ -303,6 +315,14 @@ export function VoiceRecorderButton({
       // Rantai DSP penyaring dengung mesin & penguat vokal (otomatis fallback ke stream asli bila tidak aktif).
       const dsp = await buildSpeechIsolationPipeline(stream, precreatedCtx);
       precreatedCtx = null;
+      if (!mountedRef.current) {
+        if (dsp) {
+          void dsp.audioCtx.close().catch(() => {});
+        }
+        stream.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+        return;
+      }
       const streamToRecord = dsp ? dsp.recordStream : stream;
       if (dsp) {
         audioCtxRef.current = dsp.audioCtx;

@@ -81,7 +81,7 @@ class TransactionCreateRequest(BaseModel):
     payment_method: PaymentMethod | None = None
     laundry_status: LaundryStatus | None = None
     source_type: SourceType = "MANUAL"
-    ai_transcript: str | None = None
+    ai_transcript: str | None = Field(default=None, max_length=4000)
     notes: str | None = Field(default=None, max_length=500)
     receipt_image_path: str | None = Field(default=None, max_length=300)
     payment_proof_path: str | None = Field(default=None, max_length=300)
@@ -178,7 +178,7 @@ class TransactionResponse(BaseModel):
     payment_method: PaymentMethod | None = None
     laundry_status: LaundryStatus | None = None
     source_type: SourceType
-    ai_transcript: str | None = None
+    ai_transcript: str | None = Field(default=None, max_length=4000)
     notes: str | None = None
     receipt_image_path: str | None = None
     payment_proof_path: str | None = None

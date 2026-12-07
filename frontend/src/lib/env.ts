@@ -94,6 +94,36 @@ export function resolveRequestOrigin(request: { headers: Headers; nextUrl: URL }
   const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
   const hostHeader = forwardedHost || request.headers.get("host")?.trim();
 
+  if (process.env.NODE_ENV === "production") {
+    const allowedHosts = new Set<string>();
+    const addHost = (raw?: string | null) => {
+      if (!raw) return;
+      const trimmed = raw.trim();
+      if (!trimmed) return;
+      try {
+        const parsed = new URL(trimmed.includes("://") ? trimmed : `https://${trimmed}`);
+        allowedHosts.add(parsed.host.toLowerCase());
+      } catch {
+        // Abaikan konfigurasi host yang tidak valid
+      }
+    };
+    addHost(publicEnv.appUrl);
+    addHost(request.nextUrl.host);
+    addHost(process.env.VERCEL_URL);
+    addHost(process.env.VERCEL_PROJECT_PRODUCTION_URL);
+
+    if (hostHeader && allowedHosts.has(hostHeader.toLowerCase())) {
+      const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+      const proto =
+        forwardedProto === "https" || forwardedProto === "http"
+          ? `${forwardedProto}:`
+          : request.nextUrl.protocol;
+      return `${proto}//${hostHeader}`;
+    }
+    if (publicEnv.appUrl) return publicEnv.appUrl;
+    return request.nextUrl.origin;
+  }
+
   if (
     hostHeader &&
     !hostHeader.startsWith("0.0.0.0") &&

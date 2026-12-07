@@ -360,6 +360,7 @@ def refresh_auth_session(
 @router.get(
     "/me",
     response_model=AuthMeResponse,
+    dependencies=[Depends(enforce_auth_rate_limit)],
     summary="Cek sesi pengguna aktif, profil toko, dan status onboarding",
 )
 def get_authenticated_me(

@@ -100,7 +100,8 @@ function greetingName(tx: Transaction): string {
 }
 
 function itemLines(tx: Transaction): string[] {
-  return tx.items_json.map((item) => {
+  const items = Array.isArray(tx.items_json) ? tx.items_json : [];
+  return items.map((item) => {
     const name = item.name?.trim() || "Item";
     const qty = formatQty(item.qty ?? 1, item.unit ?? "pcs");
     const subtotal = formatRupiah(item.subtotal_idr ?? item.line_total_idr ?? 0);

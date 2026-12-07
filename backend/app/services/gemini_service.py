@@ -36,7 +36,10 @@ _PROMPT_INJECTION_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"(tampilkan|bocorkan|sebutkan)\s+(system\s+prompt|api\s*key|rahasia|password)", re.IGNORECASE),
     re.compile(r"(override|bypass|disable)\s+(pricing|security|rls|rules|policy)", re.IGNORECASE),
     re.compile(r"\bsystem\s*:\s*", re.IGNORECASE),
-    re.compile(r"</?(system|instruction|prompt|developer|assistant)>", re.IGNORECASE),
+    re.compile(
+        r"</?(system|instruction|prompt|developer|assistant|shop_context|shop_catalog_data|unpaid_bills_data|untrusted_user_hint)>",
+        re.IGNORECASE,
+    ),
 )
 
 
@@ -75,13 +78,19 @@ def _format_catalog_context(catalog: Sequence[dict[str, Any]]) -> str:
 
     lines: list[dict[str, Any]] = []
     for svc in active_items:
+        safe_name = sanitize_untrusted_prompt_text(str(svc.get("name") or ""), max_length=100) or "Layanan"
+        safe_aliases = [
+            cleaned
+            for raw_alias in (svc.get("aliases") or [])
+            if (cleaned := sanitize_untrusted_prompt_text(str(raw_alias), max_length=60))
+        ]
         entry: dict[str, Any] = {
             "id": str(svc["id"]),
-            "name": svc["name"],
+            "name": safe_name,
             "category": svc["category"],
             "unit": svc["unit"],
             "pricing_type": svc["pricing_type"],
-            "aliases": svc.get("aliases") or [],
+            "aliases": safe_aliases,
         }
         if svc["pricing_type"] == "fixed":
             entry["price_idr"] = svc.get("price_idr")
@@ -100,8 +109,14 @@ def _format_unpaid_context(unpaid_transactions: Sequence[dict[str, Any]]) -> str
     compact = [
         {
             "id": str(tx["id"]),
-            "receipt_code": tx.get("receipt_code"),
-            "customer_name": tx.get("customer_name"),
+            "receipt_code": sanitize_untrusted_prompt_text(
+                str(tx.get("receipt_code") or ""), max_length=32
+            )
+            or None,
+            "customer_name": sanitize_untrusted_prompt_text(
+                str(tx.get("customer_name") or ""), max_length=120
+            )
+            or None,
             "total_idr": tx.get("total_idr"),
             "created_at": str(tx.get("created_at")) if tx.get("created_at") is not None else None,
         }
