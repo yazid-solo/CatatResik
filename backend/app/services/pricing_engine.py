@@ -328,6 +328,11 @@ def _price_laundry_order(
     calculated_total = sum(
         item.subtotal_idr for item in priced_items if item.subtotal_idr is not None
     )
+    if calculated_total > MAX_IDR_AMOUNT:
+        warnings.append(
+            f"Total hitungan ({format_idr(calculated_total)}) melebihi batas wajar "
+            f"{format_idr(MAX_IDR_AMOUNT)}. Mohon periksa kembali jumlah atau tarif item."
+        )
     has_unpriced = any(item.needs_price_pick for item in priced_items) or len(priced_items) == 0
 
     if not priced_items and not warnings:
@@ -393,6 +398,11 @@ def _price_expense(
         )
 
     calculated_total = sum(item.line_total_idr for item in priced_expenses)
+    if calculated_total > MAX_IDR_AMOUNT:
+        warnings.append(
+            f"Total pengeluaran ({format_idr(calculated_total)}) melebihi batas wajar "
+            f"{format_idr(MAX_IDR_AMOUNT)}. Mohon periksa kembali nominal item."
+        )
     discrepancy = (
         _build_discrepancy(extracted.written_total_idr, calculated_total)
         if priced_expenses

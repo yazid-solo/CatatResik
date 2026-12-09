@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { STAGGER_CARD_VARIANTS, StaggerList } from "@/components/StaggerList";
 import {
@@ -137,9 +137,11 @@ export function PriceCatalogManager({ shopId, onCatalogChanged }: PriceCatalogMa
   const [editingItem, setEditingItem] = useState<ServicePrice | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [formError, setFormError] = useState<string | null>(null);
 
   const [busyId, setBusyId] = useState<string | null>(null);
+  const busyRef = useRef(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const finePointer = useFinePointer();
 
@@ -188,6 +190,7 @@ export function PriceCatalogManager({ shopId, onCatalogChanged }: PriceCatalogMa
   };
 
   const handleToggleActive = async (item: ServicePrice) => {
+    if (busyRef.current) return;
     // Jika draft belum punya harga dan ingin diaktifkan, arahkan ke modal edit untuk isi tarif dulu.
     const missingFixedPrice = item.pricing_type === "fixed" && item.price_idr === null;
     const missingRangePrice =
@@ -199,6 +202,7 @@ export function PriceCatalogManager({ shopId, onCatalogChanged }: PriceCatalogMa
       return;
     }
 
+    busyRef.current = true;
     setBusyId(item.id);
     setError(null);
     try {
@@ -210,11 +214,14 @@ export function PriceCatalogManager({ shopId, onCatalogChanged }: PriceCatalogMa
         err instanceof ApiError ? err.message : "Gagal mengubah status aktif layanan.",
       );
     } finally {
+      busyRef.current = false;
       setBusyId(null);
     }
   };
 
   const handleDelete = async (item: ServicePrice) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusyId(item.id);
     setError(null);
     try {
@@ -225,12 +232,14 @@ export function PriceCatalogManager({ shopId, onCatalogChanged }: PriceCatalogMa
     } catch (err: unknown) {
       setError(err instanceof ApiError ? err.message : "Gagal menghapus layanan.");
     } finally {
+      busyRef.current = false;
       setBusyId(null);
     }
   };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (saving || savingRef.current) return;
     setFormError(null);
 
     const name = form.name.trim();
@@ -308,6 +317,7 @@ export function PriceCatalogManager({ shopId, onCatalogChanged }: PriceCatalogMa
       is_active: form.is_active,
     };
 
+    savingRef.current = true;
     setSaving(true);
     try {
       if (editingItem) {
@@ -323,6 +333,7 @@ export function PriceCatalogManager({ shopId, onCatalogChanged }: PriceCatalogMa
         err instanceof ApiError ? err.message : "Gagal menyimpan layanan ke katalog toko.",
       );
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };

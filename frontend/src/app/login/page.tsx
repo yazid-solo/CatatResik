@@ -192,6 +192,7 @@ function LoginFormContent() {
 
   const [submitting, setSubmitting] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const authBusyRef = useRef(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
@@ -272,6 +273,7 @@ function LoginFormContent() {
   };
 
   const handleGoogleLogin = async () => {
+    if (authBusyRef.current || submitting || googleLoading || cooldownSeconds > 0) return;
     setErrorMessage(null);
     setInfoMessage(null);
 
@@ -280,6 +282,7 @@ function LoginFormContent() {
       return;
     }
 
+    authBusyRef.current = true;
     setGoogleLoading(true);
     try {
       const supabase = getSupabaseBrowserClient();
@@ -302,17 +305,19 @@ function LoginFormContent() {
 
       if (error) {
         setErrorMessage("Gagal membuka halaman masuk Google. Silakan coba lagi atau masuk dengan email.");
+        authBusyRef.current = false;
         setGoogleLoading(false);
       }
     } catch {
       setErrorMessage("Tidak dapat terhubung ke layanan Google. Periksa koneksi internet Anda lalu coba lagi.");
+      authBusyRef.current = false;
       setGoogleLoading(false);
     }
   };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>, submitMode: AuthMode) => {
     e.preventDefault();
-    if (cooldownSeconds > 0) return;
+    if (authBusyRef.current || submitting || googleLoading || cooldownSeconds > 0) return;
 
     setErrorMessage(null);
     setInfoMessage(null);
@@ -334,6 +339,7 @@ function LoginFormContent() {
       }
     }
 
+    authBusyRef.current = true;
     setSubmitting(true);
     try {
       if (submitMode === "register") {
@@ -383,6 +389,7 @@ function LoginFormContent() {
         setErrorMessage("Terjadi kesalahan saat memproses akun. Silakan coba lagi.");
       }
     } finally {
+      authBusyRef.current = false;
       setSubmitting(false);
     }
   };

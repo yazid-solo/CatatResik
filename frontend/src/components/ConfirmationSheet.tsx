@@ -135,6 +135,7 @@ export function ConfirmationSheet({
   const [settleMethod, setSettleMethod] = useState<PaymentMethod>("QRIS");
 
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [savingLabel, setSavingLabel] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [injectionReviewed, setInjectionReviewed] = useState(false);
@@ -156,6 +157,7 @@ export function ConfirmationSheet({
     setNotes("");
     setWasEdited(false);
     setSubmitError(null);
+    savingRef.current = false;
     setSaving(false);
     setSavingLabel(null);
     setInjectionReviewed(false);
@@ -469,8 +471,9 @@ export function ConfirmationSheet({
   /* ------------------------------ Aksi Simpan / Lunasi ------------------------------ */
 
   const handleSettleMatchedBill = async () => {
-    if (!activeCandidate || saving || needsInjectionAck) return;
+    if (!activeCandidate || saving || savingRef.current || needsInjectionAck) return;
 
+    savingRef.current = true;
     setSubmitError(null);
     setSaving(true);
     try {
@@ -496,13 +499,14 @@ export function ConfirmationSheet({
           : "Gagal melunasi tagihan. Periksa koneksi lalu coba lagi.",
       );
     } finally {
+      savingRef.current = false;
       setSaving(false);
       setSavingLabel(null);
     }
   };
 
   const handleSaveNewTransaction = async () => {
-    if (saving || needsInjectionAck) return;
+    if (saving || savingRef.current || needsInjectionAck) return;
     setSubmitError(null);
 
     const payloadItems: TransactionLineItem[] = [];
@@ -589,6 +593,7 @@ export function ConfirmationSheet({
       return;
     }
 
+    savingRef.current = true;
     setSaving(true);
     try {
       let receiptImagePath: string | null = null;
@@ -644,6 +649,7 @@ export function ConfirmationSheet({
           : "Gagal menyimpan transaksi. Silakan periksa data lalu coba lagi.",
       );
     } finally {
+      savingRef.current = false;
       setSaving(false);
       setSavingLabel(null);
     }

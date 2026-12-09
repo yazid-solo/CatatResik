@@ -200,16 +200,29 @@ async function tryRefreshAccessToken(): Promise<string | null> {
   }
 }
 
+let inflightExpiredSession: Promise<void> | null = null;
+
 async function handleExpiredSession(): Promise<void> {
-  if (isSupabaseConfigured()) {
-    try {
-      await getSupabaseBrowserClient().auth.signOut();
-    } catch {
-      // Abaikan error signOut
-    }
+  if (inflightExpiredSession) {
+    return inflightExpiredSession;
   }
-  if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
-    window.location.assign("/login?reason=session_expired");
+  inflightExpiredSession = (async () => {
+    if (isSupabaseConfigured()) {
+      try {
+        await getSupabaseBrowserClient().auth.signOut();
+      } catch {
+        // Abaikan error signOut
+      }
+    }
+    if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+      window.location.assign("/login?reason=session_expired");
+    }
+  })();
+
+  try {
+    await inflightExpiredSession;
+  } finally {
+    inflightExpiredSession = null;
   }
 }
 

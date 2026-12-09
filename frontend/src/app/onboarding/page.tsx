@@ -3,7 +3,7 @@
 import { AlertCircle, CheckCircle2, Loader2, LogOut, Store } from "lucide-react";
 import { motion } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { BrandMark } from "@/components/BrandMark";
 import { LaundryBubblesBackground } from "@/components/LaundryBubblesBackground";
@@ -31,6 +31,7 @@ export default function OnboardingPage() {
   const [shopName, setShopName] = useState("");
   const [waNumber, setWaNumber] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -73,6 +74,7 @@ export default function OnboardingPage() {
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (submitting || submittingRef.current) return;
     setErrorMessage(null);
 
     if (!shopName.trim()) {
@@ -80,6 +82,7 @@ export default function OnboardingPage() {
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       await setupShop({
@@ -95,6 +98,7 @@ export default function OnboardingPage() {
           : "Gagal menyimpan profil toko. Silakan coba lagi.",
       );
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
